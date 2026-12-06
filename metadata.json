@@ -1,0 +1,6 @@
+{
+  "name": "Larkana Board Study",
+  "description": "Independent AI-powered study companion for Sindh Textbook Board Classes 9-12 and BISE Larkana exam preparation with AI Personal Tutor, Voice Teacher, English Speaking Coach, MCQ Practice, Past Papers, and Official Results Portal access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

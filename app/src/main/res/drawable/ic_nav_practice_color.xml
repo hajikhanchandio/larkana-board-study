@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Emerald green outer badge -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M24,24m-23,0a23,23 0,1 1,46 0a23,23 0,1 1,-46 0" />
+    <!-- Mint diagonal sheen -->
+    <path
+        android:fillColor="#34D399"
+        android:fillAlpha="0.4"
+        android:pathData="M24,3A21,21 0,0 0,4 29C12,21 25,15 43,13A21,21 0,0 0,24 3Z" />
+    <!-- Clipboard / quiz card body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M14,13.5C14,12.1 15.1,11 16.5,11H31.5C32.9,11 34,12.1 34,13.5V35.5C34,36.9 32.9,38 31.5,38H16.5C15.1,38 14,36.9 14,35.5Z" />
+    <!-- Golden top clip -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M19.5,9.5C19.5,8.7 20.2,8 21,8H27C27.8,8 28.5,8.7 28.5,9.5V12.5C28.5,13.3 27.8,14 27,14H21C20.2,14 19.5,13.3 19.5,12.5Z" />
+    <!-- Bright green checkmark badge circle -->
+    <path
+        android:fillColor="#059669"
+        android:pathData="M24,25.5m-6.5,0a6.5,6.5 0,1 1,13 0a6.5,6.5 0,1 1,-13 0" />
+    <!-- Crisp white check -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M21.1,25.6L23.1,27.6L27.2,23.2L28.6,24.6L23.1,30.4L19.7,27Z" />
+    <!-- Quiz option bar lines at top -->
+    <path
+        android:fillColor="#A7F3D0"
+        android:pathData="M17.5,16.5H30.5V18.3H17.5Z" />
+    <!-- Golden lightning / streak dot bottom -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M18,34H30V35.8H18Z" />
+</vector>

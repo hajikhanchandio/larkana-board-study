@@ -1,0 +1,49 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Vibrant sky-blue background disc -->
+    <path
+        android:fillColor="#0284C7"
+        android:pathData="M24,24m-23,0a23,23 0,1 1,46 0a23,23 0,1 1,-46 0" />
+    <!-- Soft cyan top-left highlight -->
+    <path
+        android:fillColor="#38BDF8"
+        android:fillAlpha="0.35"
+        android:pathData="M24,3A21,21 0,0 0,5 32C12,24 24,18 42,14A21,21 0,0 0,24 3Z" />
+    <!-- Outer cover of open book -->
+    <path
+        android:fillColor="#0369A1"
+        android:pathData="M9,14C9,12.8 10,12 11.2,12.2L24,14.5L36.8,12.2C38,12 39,12.8 39,14V34.5C39,35.6 38.2,36.4 37.1,36.6L24,39L10.9,36.6C9.8,36.4 9,35.6 9,34.5Z" />
+    <!-- Left bright page -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11,14.5L23.2,16.7V36.4L11,34.2Z" />
+    <!-- Right soft sky-tinted page -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M24.8,16.7L37,14.5V34.2L24.8,36.4Z" />
+    <!-- Spine shadow -->
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M23.2,16.7L24.8,16.7V36.4L23.2,36.4Z" />
+    <!-- Left page text accent lines -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M13.5,20L20.8,21.3V22.9L13.5,21.6Z" />
+    <path
+        android:fillColor="#0EA5E9"
+        android:pathData="M13.5,24.4L20.8,25.7V27.3L13.5,26Z" />
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M13.5,28.8L19.5,29.9V31.5L13.5,30.4Z" />
+    <!-- Warm amber bookmark ribbon -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M29.5,15.8L33.5,15.1V26.2L31.5,24.3L29.5,26.2Z" />
+    <!-- Sparkle star accent -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M35.5,9.5L36.3,11.7L38.5,12.5L36.3,13.3L35.5,15.5L34.7,13.3L32.5,12.5L34.7,11.7Z" />
+</vector>

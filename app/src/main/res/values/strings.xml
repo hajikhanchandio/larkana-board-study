@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Larkana Board Study</string>
+    <string name="app_tagline">BISE Larkana &amp; Sindh Textbook Board</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="ai_tutor_title">AI Personal Tutor</string>
+    <string name="ai_tutor_subtitle">STBB Curriculum • Classes 9–12</string>
+    <string name="curriculum_disclaimer">Larkana Board Study is an independent student-learning application aligned with Sindh Textbook Board (STBB) syllabi for Classes 9 to 12. It is not an official BISE Larkana application.</string>
+</resources>

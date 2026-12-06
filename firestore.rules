@@ -1,0 +1,217 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidClassLevel(level) {
+      return level in ['9', '10', '11', '12'];
+    }
+
+    function isValidAcademicGroup(grp) {
+      return grp in ['SCIENCE_BIO', 'SCIENCE_CS', 'PRE_MEDICAL', 'PRE_ENGINEERING', 'ICS', 'GENERAL_ARTS', 'COMMERCE'];
+    }
+
+    function isValidStudentProfile(data, userId) {
+      return data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.selectedClass is string && isValidClassLevel(data.selectedClass) &&
+             data.academicGroup is string && isValidAcademicGroup(data.academicGroup) &&
+             (!('district' in data) || (data.district is string && data.district.size() <= 60)) &&
+             data.dailyGoalMcqs is int && data.dailyGoalMcqs >= 5 && data.dailyGoalMcqs <= 100 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650 &&
+             data.totalMcqsSolved is int && data.totalMcqsSolved >= 0 && data.totalMcqsSolved <= 1000000 &&
+             data.totalCorrectMcqs is int && data.totalCorrectMcqs >= 0 && data.totalCorrectMcqs <= 1000000 &&
+             data.totalTestsTaken is int && data.totalTestsTaken >= 0 && data.totalTestsTaken <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizAttempt(data, userId) {
+      return data.userId == userId &&
+             data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 60 &&
+             data.subjectName is string && data.subjectName.size() >= 1 && data.subjectName.size() <= 80 &&
+             data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 120 &&
+             data.classLevel is string && isValidClassLevel(data.classLevel) &&
+             data.mode in ['PRACTICE', 'AI_GENERATED', 'MONTHLY_TEST', 'PAST_PAPER'] &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+             data.score is int && data.score >= 0 && data.score <= data.totalQuestions &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 14400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidBookmarkItem(data, userId) {
+      return data.userId == userId &&
+             data.itemType in ['NOTE', 'PAST_PAPER', 'AI_ANSWER', 'CHAPTER'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 140 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 5000 &&
+             data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 60 &&
+             data.classLevel is string && isValidClassLevel(data.classLevel) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidExamPrepTask(data, userId) {
+      return data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.subjectName is string && data.subjectName.size() >= 1 && data.subjectName.size() <= 80 &&
+             data.classLevel is string && isValidClassLevel(data.classLevel) &&
+             data.done is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTutorChat(data, userId) {
+      return data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subjectId is string && data.subjectId.size() <= 60 &&
+             data.subjectName is string && data.subjectName.size() <= 80 &&
+             data.preferredLanguage in ['en', 'ur', 'roman_ur'] &&
+             data.preview is string && data.preview.size() <= 200 &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 200 &&
+             data.messages is list && data.messages.size() <= 100 &&
+             (data.messages.size() == 0 || data.messages[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'selectedClass', 'academicGroup',
+          'dailyGoalMcqs', 'streakDays', 'totalMcqsSolved', 'totalCorrectMcqs',
+          'totalTestsTaken', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'email', 'photoUrl', 'selectedClass', 'academicGroup',
+          'district', 'dailyGoalMcqs', 'streakDays', 'totalMcqsSolved', 'totalCorrectMcqs',
+          'totalTestsTaken', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidStudentProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidStudentProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoUrl', 'selectedClass', 'academicGroup',
+          'district', 'dailyGoalMcqs', 'streakDays', 'totalMcqsSolved',
+          'totalCorrectMcqs', 'totalTestsTaken', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /quizAttempts/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(attemptId) &&
+          incoming().keys().hasAll([
+            'userId', 'subjectId', 'subjectName', 'chapterTitle', 'classLevel',
+            'mode', 'score', 'totalQuestions', 'durationSeconds', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'subjectId', 'subjectName', 'chapterTitle', 'classLevel',
+            'mode', 'score', 'totalQuestions', 'durationSeconds', 'createdAt'
+          ]) &&
+          isValidQuizAttempt(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(attemptId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isOwner(userId) && isValidId(bookmarkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(bookmarkId) &&
+          incoming().keys().hasAll([
+            'userId', 'itemType', 'title', 'subtitle', 'content', 'subjectId', 'classLevel', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'itemType', 'title', 'subtitle', 'content', 'subjectId', 'classLevel', 'createdAt'
+          ]) &&
+          isValidBookmarkItem(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(bookmarkId);
+      }
+
+      match /studyGoals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(goalId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'subjectName', 'classLevel', 'done', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'subjectName', 'classLevel', 'done', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidExamPrepTask(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(goalId) &&
+          isValidExamPrepTask(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'done', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      match /tutorChats/{chatId} {
+        allow get: if isOwner(userId) && isValidId(chatId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(chatId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'subjectId', 'subjectName', 'preferredLanguage',
+            'preview', 'messageCount', 'messages', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'subjectId', 'subjectName', 'preferredLanguage',
+            'preview', 'messageCount', 'messages', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidTutorChat(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(chatId) &&
+          isValidTutorChat(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subjectId', 'subjectName', 'preferredLanguage',
+            'preview', 'messageCount', 'messages', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(chatId);
+      }
+    }
+  }
+}

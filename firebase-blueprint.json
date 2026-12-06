@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "BISE Larkana student profile and cumulative learning statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "selectedClass": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "academicGroup": { "type": "string" },
+        "district": { "type": "string" },
+        "dailyGoalMcqs": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "totalMcqsSolved": { "type": "integer" },
+        "totalCorrectMcqs": { "type": "integer" },
+        "totalTestsTaken": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "selectedClass", "academicGroup", "dailyGoalMcqs", "streakDays", "totalMcqsSolved", "totalCorrectMcqs", "totalTestsTaken", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed MCQ practice, AI quiz, past paper section, or monthly test attempt.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "classLevel": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "mode": { "type": "string", "enum": ["PRACTICE", "AI_GENERATED", "MONTHLY_TEST", "PAST_PAPER"] },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subjectId", "subjectName", "chapterTitle", "classLevel", "mode", "score", "totalQuestions", "durationSeconds", "createdAt"]
+    },
+    "BookmarkItem": {
+      "title": "BookmarkItem",
+      "description": "Student-saved study note, chapter, past paper question, or AI tutor explanation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["NOTE", "PAST_PAPER", "AI_ANSWER", "CHAPTER"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "content": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "classLevel": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "title", "subtitle", "content", "subjectId", "classLevel", "createdAt"]
+    },
+    "ExamPrepTask": {
+      "title": "ExamPrepTask",
+      "description": "Student exam preparation revision checklist item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "classLevel": { "type": "string", "enum": ["9", "10", "11", "12"] },
+        "done": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subjectName", "classLevel", "done", "createdAt", "updatedAt"]
+    },
+    "TutorChatMessageRecord": {
+      "title": "TutorChatMessageRecord",
+      "description": "Single student or AI Tutor turn inside a saved TutorChatSession.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string" },
+        "timestampMs": { "type": "integer" }
+      },
+      "required": ["id", "role", "text", "timestampMs"]
+    },
+    "TutorChatSession": {
+      "title": "TutorChatSession",
+      "description": "Saved AI Personal Tutor conversation thread owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ur", "roman_ur"] },
+        "preview": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subjectId", "subjectName", "preferredLanguage", "preview", "messageCount", "messages", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Student profile and aggregate learning progress owned by userId."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "User's quiz and monthly test attempts."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BookmarkItem" },
+      "description": "User's saved study bookmarks."
+    },
+    "/users/{userId}/studyGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/ExamPrepTask" },
+      "description": "User's exam preparation revision tasks."
+    },
+    "/users/{userId}/tutorChats/{chatId}": {
+      "schema": { "$ref": "#/entities/TutorChatSession" },
+      "description": "User's saved AI Personal Tutor conversation history."
+    }
+  }
+}
