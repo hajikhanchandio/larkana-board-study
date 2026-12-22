@@ -56,7 +56,10 @@ data class PastPaper(
     val durationMinutes: Int,
     val sectionAMcqs: List<McqQuestion>,
     val sectionBShortQuestions: List<String>,
-    val sectionCLongQuestions: List<String>
+    val sectionCLongQuestions: List<String>,
+    val sourceType: PaperSourceType = PaperSourceType.IN_APP_MODEL_PRACTICE,
+    val sourceLabel: String = "In-App Model Practice (BISE Pattern)",
+    val officialPortalUrl: String? = OfficialSourceUrls.BISE_LARKANA_SITE
 )
 
 data class MonthlyTestTemplate(

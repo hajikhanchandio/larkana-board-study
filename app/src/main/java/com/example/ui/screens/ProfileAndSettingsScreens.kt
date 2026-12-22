@@ -71,16 +71,21 @@ import com.example.R
 import com.example.data.model.AcademicGroup
 import com.example.data.model.ClassLevel
 import com.example.data.model.PreferredLanguage
+import com.example.data.model.StudentAcademicExtras
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.ThemeMode
 import com.example.data.model.UiState
 import com.example.ui.auth.AuthModeTab
 import com.example.ui.auth.GoogleSignInButton
+import com.example.ui.components.AcademicOnboardingDialog
+import com.example.ui.components.AvatarWithEditOverlay
 import com.example.ui.components.LarkanaTopBar
 import com.example.ui.components.LoadingStateBox
+import com.example.ui.components.PromoteClassConfirmationDialog
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudyCard3D
+import com.example.ui.components.nextClassLevelOrNull
 import com.example.ui.theme.BrandOrangeLight
 import com.example.ui.theme.DarkOutline
 import com.example.ui.theme.DarkSurface
@@ -100,12 +105,17 @@ fun StudentProfileScreen(
     onOpenAuth: (AuthModeTab) -> Unit = {},
     onAuthSuccess: (isNewUser: Boolean) -> Unit,
     onSaveDetails: (displayName: String, district: String, dailyGoal: Int) -> Unit,
+    onSaveAcademicExtras: (StudentAcademicExtras, ClassLevel, AcademicGroup) -> Unit = { _, _, _ -> },
+    onPromoteClass: (ClassLevel, AcademicGroup) -> Unit = { _, _ -> },
     onPickProfilePhoto: (Uri) -> Unit = {},
     onClearProfilePhoto: () -> Unit = {},
+    googleAccountPhotoUrl: String? = null,
+    onRestoreGooglePhoto: () -> Unit = {},
     onSelectLanguage: (PreferredLanguage) -> Unit = {},
     onOpenClassSelection: () -> Unit,
     onOpenAcademicGroups: () -> Unit,
     onOpenStudyProgress: () -> Unit = {},
+    onOpenAchievements: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenAdminPanel: () -> Unit = {},
     onSendAdminVerification: () -> Unit = {},
@@ -115,6 +125,8 @@ fun StudentProfileScreen(
     var authErrorMessage by remember { mutableStateOf<String?>(null) }
     var photoPickerError by remember { mutableStateOf<String?>(null) }
     var showPhotoSourceDialog by remember { mutableStateOf(false) }
+    var showAcademicEditDialog by remember { mutableStateOf(false) }
+    var showPromoteClassDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val photoPickerController = rememberProfilePhotoPickerController(
@@ -151,6 +163,33 @@ fun StudentProfileScreen(
                     onChooseCamera = { photoPickerController.captureFromCamera() },
                     onChooseGallery = { photoPickerController.pickFromGallery() },
                     onRemovePhoto = onClearProfilePhoto
+                )
+            }
+
+            if (showAcademicEditDialog) {
+                AcademicOnboardingDialog(
+                    initialFullName = displayStudentName,
+                    initialExtras = studyTools.academicExtras,
+                    initialClass = classLevel,
+                    initialGroup = group,
+                    isFirstTimeAfterSignIn = false,
+                    onSave = { extras, chosenClass, chosenGroup ->
+                        showAcademicEditDialog = false
+                        onSaveAcademicExtras(extras, chosenClass, chosenGroup)
+                    },
+                    onDismiss = { showAcademicEditDialog = false }
+                )
+            }
+
+            if (showPromoteClassDialog) {
+                PromoteClassConfirmationDialog(
+                    currentClass = classLevel,
+                    currentGroup = group,
+                    onConfirmPromotion = { targetClass, targetGroup ->
+                        showPromoteClassDialog = false
+                        onPromoteClass(targetClass, targetGroup)
+                    },
+                    onDismiss = { showPromoteClassDialog = false }
                 )
             }
 
@@ -382,29 +421,13 @@ fun StudentProfileScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            StudentAvatar(
-                                                photoUrl = avatarPath,
-                                                displayName = displayStudentName,
-                                                size = 72.dp,
-                                                modifier = Modifier.testTag("profile_student_avatar")
-                                            )
-                                            if (isPhotoUpdating) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(72.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color.Black.copy(alpha = 0.45f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    CircularProgressIndicator(
-                                                        color = Color.White,
-                                                        strokeWidth = 2.5.dp,
-                                                        modifier = Modifier.size(26.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        AvatarWithEditOverlay(
+                                            photoUrl = avatarPath,
+                                            displayName = displayStudentName,
+                                            isUpdating = isPhotoUpdating,
+                                            size = 82.dp,
+                                            onClick = { showPhotoSourceDialog = true }
+                                        )
                                         Spacer(modifier = Modifier.width(16.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
@@ -459,34 +482,34 @@ fun StudentProfileScreen(
                                         )
                                     }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = { showPhotoSourceDialog = true },
-                                            enabled = !isPhotoUpdating,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.height(48.dp).testTag("profile_change_photo_button")
-                                        ) {
-                                            Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                when {
-                                                    isPhotoUpdating -> "Updating..."
-                                                    hasAvatarPhoto -> "Change Photo"
-                                                    isSignedIn && profile.photoUrl.isNullOrBlank() -> "Add Photo Preview"
-                                                    else -> "Add Photo"
+                                    if (hasAvatarPhoto || (isSignedIn && !googleAccountPhotoUrl.isNullOrBlank() && (!studyTools.localPhotoPath.isNullOrBlank() || profile.photoUrl.isNullOrBlank()))) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (hasAvatarPhoto) {
+                                                TextButton(
+                                                    onClick = onClearProfilePhoto,
+                                                    enabled = !isPhotoUpdating,
+                                                    modifier = Modifier.height(48.dp).testTag("profile_remove_photo_button")
+                                                ) {
+                                                    Text("Remove Photo", color = MaterialTheme.colorScheme.error)
                                                 }
-                                            )
-                                        }
-                                        if (hasAvatarPhoto) {
-                                            TextButton(
-                                                onClick = onClearProfilePhoto,
-                                                enabled = !isPhotoUpdating,
-                                                modifier = Modifier.height(48.dp).testTag("profile_remove_photo_button")
-                                            ) {
-                                                Text("Remove Photo", color = MaterialTheme.colorScheme.error)
+                                            }
+                                            val showRestore = isSignedIn &&
+                                                !googleAccountPhotoUrl.isNullOrBlank() &&
+                                                (!studyTools.localPhotoPath.isNullOrBlank() || profile.photoUrl.isNullOrBlank())
+                                            if (showRestore) {
+                                                OutlinedButton(
+                                                    onClick = onRestoreGooglePhoto,
+                                                    enabled = !isPhotoUpdating,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.height(48.dp).testTag("profile_restore_google_photo_button")
+                                                ) {
+                                                    Text("Restore Google Photo")
+                                                }
                                             }
                                         }
                                     }
+
+
 
                                     if (isSignedIn) {
                                         val photoStatusCopy = when {
@@ -590,13 +613,13 @@ fun StudentProfileScreen(
                                                         context.startActivity(intent)
                                                     }
                                                 },
-                                                modifier = Modifier.size(30.dp).testTag("profile_github_button")
+                                                modifier = Modifier.testTag("profile_github_button")
                                             ) {
                                                 Icon(
                                                     painter = painterResource(id = R.drawable.ic_github),
                                                     contentDescription = "GitHub",
                                                     tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                             IconButton(
@@ -606,13 +629,13 @@ fun StudentProfileScreen(
                                                         context.startActivity(intent)
                                                     }
                                                 },
-                                                modifier = Modifier.size(30.dp).testTag("profile_portfolio_button")
+                                                modifier = Modifier.testTag("profile_portfolio_button")
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Language,
                                                     contentDescription = "Portfolio",
                                                     tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
@@ -663,6 +686,38 @@ fun StudentProfileScreen(
                             }
                         }
 
+                        item {
+                            StudyCard3D(
+                                onClick = onOpenAchievements,
+                                modifier = Modifier.fillMaxWidth().testTag("profile_achievements_card")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "Achievements & Certificates",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            "${studyTools.issuedCertificates.size} certificates • ${studyTools.unlockedBadgeDates.size} badges recorded",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        "Open →",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
                         // Preferred AI & Voice Language
                         item {
                             StudyCard3D(modifier = Modifier.fillMaxWidth()) {
@@ -690,24 +745,94 @@ fun StudentProfileScreen(
                         // (Guest Sign In / Sign Up & Google options are displayed prominently at the top of Profile)
 
                         item {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedButton(
-                                    onClick = onOpenClassSelection,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f).testTag("profile_change_class_button")
+                            StudyCard3D(modifier = Modifier.fillMaxWidth().testTag("profile_academic_progression_card")) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Filled.School, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Class ${classLevel.code}")
-                                }
-                                OutlinedButton(
-                                    onClick = onOpenAcademicGroups,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f).testTag("profile_change_group_button")
-                                ) {
-                                    Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Group")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Academic Details & Progression",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        TextButton(
+                                            onClick = { showAcademicEditDialog = true },
+                                            modifier = Modifier.testTag("profile_edit_academic_button")
+                                        ) {
+                                            Text("Edit")
+                                        }
+                                    }
+
+                                    val extras = studyTools.academicExtras
+                                    val detailLines = buildList {
+                                        add("Class: ${classLevel.title} (${group.title})")
+                                        if (extras.rollNumber.isNotBlank()) add("Roll No: ${extras.rollNumber}")
+                                        if (extras.formNumber.isNotBlank()) add("Form No: ${extras.formNumber}")
+                                        if (extras.institution.isNotBlank()) add("School / College: ${extras.institution}")
+                                    }
+                                    detailLines.forEach { line ->
+                                        Text(
+                                            text = line,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onOpenClassSelection,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f).testTag("profile_change_class_button")
+                                        ) {
+                                            Icon(Icons.Filled.School, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Class ${classLevel.code}")
+                                        }
+                                        OutlinedButton(
+                                            onClick = onOpenAcademicGroups,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f).testTag("profile_change_group_button")
+                                        ) {
+                                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Group")
+                                        }
+                                    }
+
+                                    val nextClass = nextClassLevelOrNull(classLevel)
+                                    if (nextClass != null) {
+                                        Button(
+                                            onClick = { showPromoteClassDialog = true },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("profile_promote_class_button")
+                                        ) {
+                                            Icon(Icons.Filled.School, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Promote to ${nextClass.title}")
+                                        }
+                                    }
+
+                                    if (studyTools.classHistory.isNotEmpty()) {
+                                        Text(
+                                            text = "Saved Class History (${studyTools.classHistory.size}): " +
+                                                studyTools.classHistory.joinToString(" • ") {
+                                                    "Class ${it.fromClassCode} → ${it.toClassCode}"
+                                                },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1015,13 +1140,13 @@ fun SettingsScreen(
                                                 context.startActivity(intent)
                                             }
                                         },
-                                        modifier = Modifier.size(30.dp).testTag("settings_github_button")
+                                        modifier = Modifier.testTag("settings_github_button")
                                     ) {
                                         Icon(
                                             painter = painterResource(id = R.drawable.ic_github),
                                             contentDescription = "GitHub",
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                     IconButton(
@@ -1031,13 +1156,13 @@ fun SettingsScreen(
                                                 context.startActivity(intent)
                                             }
                                         },
-                                        modifier = Modifier.size(30.dp).testTag("settings_portfolio_button")
+                                        modifier = Modifier.testTag("settings_portfolio_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Language,
                                             contentDescription = "Portfolio",
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }

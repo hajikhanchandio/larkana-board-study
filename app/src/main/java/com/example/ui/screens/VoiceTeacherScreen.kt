@@ -88,6 +88,8 @@ import com.example.data.model.PreferredLanguage
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.UiState
+import com.example.data.model.VoiceGender
+import com.example.data.voice.TtsVoiceSelector
 import com.example.ui.components.LarkanaTopBar
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudyCard3D
@@ -101,7 +103,8 @@ fun VoiceTeacherScreen(
     profileState: UiState<StudentProfile>,
     studyTools: StudyToolsSnapshot,
     voiceViewModel: VoiceTeacherViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSelectVoiceGender: ((VoiceGender) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uiState by voiceViewModel.uiState.collectAsStateWithLifecycle()
@@ -128,6 +131,9 @@ fun VoiceTeacherScreen(
     }
     LaunchedEffect(studyTools.preferredLanguage) {
         voiceViewModel.setLanguage(studyTools.preferredLanguage)
+    }
+    LaunchedEffect(studyTools.preferredVoiceGender) {
+        voiceViewModel.setVoiceGender(studyTools.preferredVoiceGender)
     }
 
     // TextToSpeech lifecycle (for non-live / typed fallback mode)
@@ -270,11 +276,32 @@ fun VoiceTeacherScreen(
             voiceViewModel.onTtsFinished()
             return@LaunchedEffect
         }
-        val locale = Locale.forLanguageTag(uiState.preferredLanguage.speechLocaleTag)
-        val langResult = tts.setLanguage(locale)
-        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            tts.language = Locale.US
+        val (selectedVoice, outcome) = runCatching {
+            TtsVoiceSelector.selectBestAndroidVoice(
+                voices = tts.voices,
+                language = uiState.preferredLanguage,
+                preferredGender = uiState.selectedVoiceGender
+            )
+        }.getOrElse {
+            null to com.example.data.voice.TtsSelectionOutcome(
+                matchedVoiceName = null,
+                fallbackLocaleTag = uiState.preferredLanguage.speechLocaleTag,
+                pitchAdjustment = 1.0f,
+                usedFallback = true,
+                notice = null
+            )
         }
+        if (selectedVoice != null) {
+            runCatching { tts.voice = selectedVoice }
+        } else {
+            val locale = Locale.forLanguageTag(outcome.fallbackLocaleTag)
+            val langResult = tts.setLanguage(locale)
+            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.language = Locale.US
+            }
+        }
+        runCatching { tts.setPitch(outcome.pitchAdjustment) }
+        voiceViewModel.setVoiceFallbackNotice(outcome.notice)
         tts.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
     }
 
@@ -365,15 +392,35 @@ fun VoiceTeacherScreen(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Language Selector
+                // Language & Voice Gender Selector
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PreferredLanguage.entries, key = { it.code }) { lang ->
                         FilterChip(
                             selected = uiState.preferredLanguage == lang,
                             onClick = { voiceViewModel.setLanguage(lang) },
-                            label = { Text(lang.label) }
+                            label = { Text(lang.label) },
+                            modifier = Modifier.testTag("voice_lang_${lang.code}")
                         )
                     }
+                    items(VoiceGender.entries, key = { "voice_${it.code}" }) { gender ->
+                        FilterChip(
+                            selected = uiState.selectedVoiceGender == gender,
+                            onClick = {
+                                voiceViewModel.setVoiceGender(gender)
+                                onSelectVoiceGender?.invoke(gender)
+                            },
+                            label = { Text("${gender.label} Voice") },
+                            modifier = Modifier.testTag("voice_gender_${gender.code}")
+                        )
+                    }
+                }
+                if (!uiState.voiceFallbackNotice.isNullOrBlank()) {
+                    Text(
+                        text = uiState.voiceFallbackNotice!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("voice_fallback_notice")
+                    )
                 }
 
                 // Call Orb Hero Card

@@ -25,11 +25,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
@@ -69,6 +73,8 @@ import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.SubjectInfo
 import com.example.data.model.UiState
 import com.example.ui.components.AnimatedAccuracyRing
+import com.example.ui.components.FeatureIcon3D
+import com.example.ui.components.FeatureIconPalette
 import com.example.ui.components.LoadingStateBox
 import com.example.ui.components.StudentAvatar
 import com.example.ui.components.StudyCard3D
@@ -92,6 +98,10 @@ fun HomeDashboardScreen(
     onOpenVoiceTeacher: () -> Unit = {},
     onOpenEnglishTeacher: () -> Unit = {},
     onOpenBoardResults: () -> Unit = {},
+    onOpenResultAnalysis: () -> Unit = {},
+    onOpenTextbookLibrary: () -> Unit = {},
+    onOpenFreeCourses: () -> Unit = {},
+    onOpenAchievements: () -> Unit = {},
     onOpenStudyProgress: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenSettings: () -> Unit
@@ -370,19 +380,13 @@ fun HomeDashboardScreen(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = badgeText,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
+                                    FeatureIcon3D(
+                                        icon = Icons.Filled.PlayArrow,
+                                        palette = FeatureIconPalette.CORAL,
+                                        size = 48.dp,
+                                        cornerRadius = 15.dp,
+                                        contentDescription = badgeText
+                                    )
                                     Spacer(modifier = Modifier.width(14.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -409,11 +413,12 @@ fun HomeDashboardScreen(
                         }
                     }
 
-                    // Study Hub Bento Grid (Original tiles first, new features fitted cleanly)
+                    // Study Hub Bento Grid (distinct vibrant 3D icons)
                     item {
                         Text(
                             text = "Study Hub",
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -425,7 +430,7 @@ fun HomeDashboardScreen(
                                     title = "AI Tutor",
                                     subtitle = "Ask AI Tutor",
                                     icon = Icons.Filled.School,
-                                    accent = MaterialTheme.colorScheme.primary,
+                                    palette = FeatureIconPalette.SAPPHIRE,
                                     onClick = onOpenAiTutor,
                                     modifier = Modifier.weight(1f).testTag("home_tile_ai_tutor")
                                 )
@@ -433,7 +438,7 @@ fun HomeDashboardScreen(
                                     title = "MCQ Practice",
                                     subtitle = "STBB & AI Quiz",
                                     icon = Icons.Filled.Quiz,
-                                    accent = MaterialTheme.colorScheme.secondary,
+                                    palette = FeatureIconPalette.EMERALD,
                                     onClick = { onOpenMcqPractice(null) },
                                     modifier = Modifier.weight(1f).testTag("home_tile_mcq")
                                 )
@@ -446,7 +451,7 @@ fun HomeDashboardScreen(
                                     title = "Past Papers",
                                     subtitle = "BISE 2023–2024",
                                     icon = Icons.Filled.Description,
-                                    accent = MaterialTheme.colorScheme.tertiary,
+                                    palette = FeatureIconPalette.VIOLET,
                                     onClick = onOpenPastPapers,
                                     modifier = Modifier.weight(1f).testTag("home_tile_past_papers")
                                 )
@@ -454,7 +459,7 @@ fun HomeDashboardScreen(
                                     title = "Monthly Tests",
                                     subtitle = "Timed Mocks",
                                     icon = Icons.Filled.CalendarMonth,
-                                    accent = MaterialTheme.colorScheme.primary,
+                                    palette = FeatureIconPalette.CORAL,
                                     onClick = onOpenMonthlyTests,
                                     modifier = Modifier.weight(1f).testTag("home_tile_monthly_tests")
                                 )
@@ -467,7 +472,7 @@ fun HomeDashboardScreen(
                                     title = "Exam Prep",
                                     subtitle = "Pattern & Plan",
                                     icon = Icons.AutoMirrored.Filled.Assignment,
-                                    accent = MaterialTheme.colorScheme.secondary,
+                                    palette = FeatureIconPalette.CYAN,
                                     onClick = onOpenExamPrep,
                                     modifier = Modifier.weight(1f).testTag("home_tile_exam_prep")
                                 )
@@ -475,7 +480,7 @@ fun HomeDashboardScreen(
                                     title = "Study Progress",
                                     subtitle = "Scores & Mastery",
                                     icon = Icons.AutoMirrored.Filled.TrendingUp,
-                                    accent = MaterialTheme.colorScheme.tertiary,
+                                    palette = FeatureIconPalette.TEAL,
                                     onClick = onOpenStudyProgress,
                                     modifier = Modifier.weight(1f).testTag("home_tile_progress")
                                 )
@@ -488,7 +493,7 @@ fun HomeDashboardScreen(
                                     title = "Talk to AI Teacher",
                                     subtitle = "Live Voice Call",
                                     icon = Icons.Filled.Call,
-                                    accent = MaterialTheme.colorScheme.primary,
+                                    palette = FeatureIconPalette.ROSE,
                                     onClick = onOpenVoiceTeacher,
                                     modifier = Modifier.weight(1f).testTag("home_tile_voice_teacher")
                                 )
@@ -496,7 +501,7 @@ fun HomeDashboardScreen(
                                     title = "Learn English",
                                     subtitle = "Speak & Improve",
                                     icon = Icons.Filled.RecordVoiceOver,
-                                    accent = MaterialTheme.colorScheme.secondary,
+                                    palette = FeatureIconPalette.INDIGO,
                                     onClick = onOpenEnglishTeacher,
                                     modifier = Modifier.weight(1f).testTag("home_tile_english_teacher")
                                 )
@@ -509,7 +514,7 @@ fun HomeDashboardScreen(
                                     title = "Board Results",
                                     subtitle = "BISE Larkana",
                                     icon = Icons.Filled.FactCheck,
-                                    accent = MaterialTheme.colorScheme.tertiary,
+                                    palette = FeatureIconPalette.GOLD,
                                     onClick = onOpenBoardResults,
                                     modifier = Modifier.weight(1f).testTag("home_tile_board_results")
                                 )
@@ -517,9 +522,51 @@ fun HomeDashboardScreen(
                                     title = "Subjects & Notes",
                                     subtitle = "Class ${classLevel.code} STBB",
                                     icon = Icons.AutoMirrored.Filled.MenuBook,
-                                    accent = MaterialTheme.colorScheme.primary,
+                                    palette = FeatureIconPalette.SKY,
                                     onClick = onOpenSubjects,
                                     modifier = Modifier.weight(1f).testTag("home_tile_subjects")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                DashboardBentoTile(
+                                    title = "Result Analysis",
+                                    subtitle = "PDF & PNG Report",
+                                    icon = Icons.Filled.Analytics,
+                                    palette = FeatureIconPalette.MAGENTA,
+                                    onClick = onOpenResultAnalysis,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_result_analysis")
+                                )
+                                DashboardBentoTile(
+                                    title = "STBB Textbooks",
+                                    subtitle = "Classes 9–12 PDFs",
+                                    icon = Icons.Filled.LibraryBooks,
+                                    palette = FeatureIconPalette.LIME,
+                                    onClick = onOpenTextbookLibrary,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_textbooks")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                DashboardBentoTile(
+                                    title = "Free Courses",
+                                    subtitle = "AI & STBB Tracks",
+                                    icon = Icons.Filled.WorkspacePremium,
+                                    palette = FeatureIconPalette.SAPPHIRE,
+                                    onClick = onOpenFreeCourses,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_courses")
+                                )
+                                DashboardBentoTile(
+                                    title = "Badges & Certs",
+                                    subtitle = "Milestones & PDF",
+                                    icon = Icons.Filled.EmojiEvents,
+                                    palette = FeatureIconPalette.GOLD,
+                                    onClick = onOpenAchievements,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_achievements")
                                 )
                             }
                         }
@@ -681,7 +728,7 @@ private fun DashboardBentoTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    accent: Color,
+    palette: FeatureIconPalette,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -692,23 +739,16 @@ private fun DashboardBentoTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 14.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            FeatureIcon3D(
+                icon = icon,
+                palette = palette,
+                size = 46.dp,
+                cornerRadius = 14.dp,
+                contentDescription = title
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

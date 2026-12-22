@@ -71,6 +71,8 @@ fun StudyProgressScreen(
     isSignedIn: Boolean = true,
     onOpenProfile: () -> Unit = {},
     onOpenSubjectNotes: (String, String) -> Unit = { _, _ -> },
+    onOpenResultAnalysis: () -> Unit = {},
+    onOpenAchievements: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val profile = (profileState as? UiState.Success)?.data
@@ -146,6 +148,26 @@ fun StudyProgressScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onOpenResultAnalysis,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("progress_open_result_analysis_button")
+                        ) {
+                            Text("Result Analysis")
+                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onOpenAchievements,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("progress_open_achievements_button")
+                        ) {
+                            Text("Badges & Certs")
                         }
                     }
                 }

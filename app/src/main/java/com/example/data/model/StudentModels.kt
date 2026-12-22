@@ -269,12 +269,20 @@ data class SavedQuestionItem(
 
 data class StudyToolsSnapshot(
     val preferredLanguage: PreferredLanguage = PreferredLanguage.ENGLISH,
+    val preferredVoiceGender: VoiceGender = VoiceGender.FEMALE,
     val localPhotoPath: String? = null,
     val completedChapterIds: Set<String> = emptySet(),
     val recentSubjectIds: List<String> = emptyList(),
     val continueLearning: ContinueLearningRecord? = null,
     val englishLessons: List<EnglishLessonRecord> = emptyList(),
-    val savedQuestions: List<SavedQuestionItem> = emptyList()
+    val savedQuestions: List<SavedQuestionItem> = emptyList(),
+    val savedAnalyses: List<ResultAnalysisRecord> = emptyList(),
+    val completedCourseLessonIds: Set<String> = emptySet(),
+    val unlockedBadgeDates: Map<String, Long> = emptyMap(),
+    val issuedCertificates: List<CertificateRecord> = emptyList(),
+    val downloadedTextbookPaths: Map<String, String> = emptyMap(),
+    val academicExtras: StudentAcademicExtras = StudentAcademicExtras(),
+    val classHistory: List<ClassHistoryEntry> = emptyList()
 )
 
 @Keep

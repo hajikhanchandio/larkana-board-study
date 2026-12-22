@@ -55,15 +55,20 @@ import androidx.compose.ui.unit.dp
 import com.example.data.curriculum.CurriculumCatalog
 import com.example.data.model.AcademicGroup
 import com.example.data.model.BookmarkType
+import com.example.data.model.ClassHistoryEntry
 import com.example.data.model.ClassLevel
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.UiState
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FeatureIcon3D
+import com.example.ui.components.FeatureIconPalette
 import com.example.ui.components.GradientSectionBanner
 import com.example.ui.components.LarkanaTopBar
 import com.example.ui.components.LoadingStateBox
+import com.example.ui.components.PromoteClassConfirmationDialog
 import com.example.ui.components.StudyCard3D
+import com.example.ui.components.nextClassLevelOrNull
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
@@ -71,8 +76,23 @@ fun ClassSelectionScreen(
     currentClass: ClassLevel,
     currentGroup: AcademicGroup,
     onSelectClass: (ClassLevel, AcademicGroup) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    classHistory: List<ClassHistoryEntry> = emptyList(),
+    onPromoteClass: ((ClassLevel, AcademicGroup) -> Unit)? = null
 ) {
+    var showPromoteDialog by remember { mutableStateOf(false) }
+
+    if (showPromoteDialog && onPromoteClass != null) {
+        PromoteClassConfirmationDialog(
+            currentClass = currentClass,
+            currentGroup = currentGroup,
+            onConfirmPromotion = { targetClass, targetGroup ->
+                showPromoteDialog = false
+                onPromoteClass(targetClass, targetGroup)
+            },
+            onDismiss = { showPromoteDialog = false }
+        )
+    }
     Scaffold(
         topBar = {
             LarkanaTopBar(
@@ -102,6 +122,46 @@ fun ClassSelectionScreen(
                         badgeText = "Sindh Textbook Board",
                         icon = Icons.Filled.School
                     )
+                }
+
+                val nextClass = nextClassLevelOrNull(currentClass)
+                if (nextClass != null && onPromoteClass != null) {
+                    item {
+                        StudyCard3D(
+                            borderColor = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.fillMaxWidth().testTag("class_selection_promote_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Ready for ${nextClass.title}?",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "After confirming completion of ${currentClass.title}, promote safely while keeping all previous academic progress.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = { showPromoteDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("class_selection_promote_button")
+                                ) {
+                                    Text("Promote to ${nextClass.title}")
+                                }
+                                if (classHistory.isNotEmpty()) {
+                                    Text(
+                                        text = "History: ${classHistory.joinToString(" • ") { "Class ${it.fromClassCode} → ${it.toClassCode}" }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 items(ClassLevel.entries, key = { it.code }) { level ->
@@ -334,11 +394,22 @@ fun SubjectsAndChaptersScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
+                                            val palette = FeatureIconPalette.forIndex(subject.id.hashCode().let { if (it < 0) -it else it })
+                                            FeatureIcon3D(
+                                                icon = Icons.Filled.MenuBook,
+                                                palette = palette,
+                                                size = 44.dp,
+                                                cornerRadius = 14.dp,
+                                                enableFloatAnimation = false,
+                                                contentDescription = subject.name
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 val doneCount = subject.chapters.count { it.id in studyTools.completedChapterIds }
                                                 Text(
                                                     text = subject.name,
-                                                    style = MaterialTheme.typography.titleLarge
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
                                                     text = "${subject.textbookCode} • Total ${subject.totalMarks} Marks • $doneCount/${subject.chapters.size} Completed",

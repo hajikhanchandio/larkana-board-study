@@ -77,7 +77,10 @@ import com.example.data.firebase.FirestoreStudentRepository
 import com.example.data.firebase.GeminiTutorRepository
 import com.example.data.firebase.sanitizeErrorForStudent
 import com.example.data.model.AcademicGroup
+import com.example.data.model.ClassHistoryEntry
 import com.example.data.model.ClassLevel
+import com.example.data.model.StudentAcademicExtras
+import com.example.ui.components.AcademicOnboardingDialog
 import com.example.data.model.QuizMode
 import com.example.data.model.SavedQuestionItem
 import com.example.data.model.StudyToolsSnapshot
@@ -92,10 +95,12 @@ import com.example.ui.auth.signOutStudent
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.ui.screens.AcademicGroupsScreen
 import com.example.ui.screens.AdminPanelScreen
+import com.example.ui.screens.AchievementsCertificatesScreen
 import com.example.ui.screens.AiPersonalTutorScreen
 import com.example.ui.screens.BoardResultsScreen
 import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.ClassSelectionScreen
+import com.example.ui.screens.CoursesScreen
 import com.example.ui.screens.EnglishTeacherScreen
 import com.example.ui.screens.ExamPreparationScreen
 import com.example.ui.screens.HomeDashboardScreen
@@ -104,12 +109,14 @@ import com.example.ui.screens.MonthlyTestsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PastPapersScreen
 import com.example.ui.screens.ProfilePhotoSetupScreen
+import com.example.ui.screens.ResultAnalysisScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StudentProfileScreen
 import com.example.ui.screens.StudyNotesScreen
 import com.example.ui.screens.StudyProgressScreen
 import com.example.ui.screens.SubjectsAndChaptersScreen
+import com.example.ui.screens.TextbookLibraryScreen
 import com.example.ui.screens.VoiceTeacherScreen
 import com.example.ui.theme.BrandOrange
 import com.example.ui.theme.BrandOrangeLight
@@ -152,6 +159,10 @@ object NavRoutes {
     const val TALK_TO_TEACHER = "voice_teacher"
     const val ENGLISH_TEACHER = "english_teacher"
     const val BOARD_RESULTS = "board_results"
+    const val RESULT_ANALYSIS = "result_analysis"
+    const val TEXTBOOK_LIBRARY = "textbook_library"
+    const val FREE_COURSES = "free_courses"
+    const val ACHIEVEMENTS = "achievements_certificates"
     const val STUDY_PROGRESS = "study_progress"
     const val BOOKMARKS = "bookmarks"
     const val PROFILE = "student_profile"
@@ -442,11 +453,58 @@ private fun LarkanaMainShell(
     val scopedLocalPhotoPath by remember(activeUid, preferencesRepo) {
         preferencesRepo.observeLocalProfilePhoto(activeUid)
     }.collectAsStateWithLifecycle(initialValue = null)
-    val effectiveStudyTools = remember(studyTools, scopedLocalPhotoPath) {
-        studyTools.copy(localPhotoPath = scopedLocalPhotoPath)
+    val scopedAcademicExtras by remember(activeUid, preferencesRepo) {
+        preferencesRepo.observeAcademicExtras(activeUid)
+    }.collectAsStateWithLifecycle(initialValue = StudentAcademicExtras())
+    val scopedClassHistory by remember(activeUid, preferencesRepo) {
+        preferencesRepo.observeClassHistory(activeUid)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val effectiveStudyTools = remember(studyTools, scopedLocalPhotoPath, scopedAcademicExtras, scopedClassHistory) {
+        studyTools.copy(
+            localPhotoPath = scopedLocalPhotoPath,
+            academicExtras = scopedAcademicExtras,
+            classHistory = scopedClassHistory
+        )
     }
     val isPhotoUpdating by (mainViewModel?.isPhotoUpdating ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
+
+    var dismissedAcademicOnboardingForUid by remember { mutableStateOf<String?>(null) }
+    val loadedProfileForOnboarding = (profileState as? UiState.Success)?.data
+    if (isSignedIn &&
+        activeUid != null &&
+        loadedProfileForOnboarding != null &&
+        !scopedAcademicExtras.onboardingCompleted &&
+        dismissedAcademicOnboardingForUid != activeUid
+    ) {
+        val currentCls = ClassLevel.fromCode(loadedProfileForOnboarding.selectedClass)
+        val currentGrp = AcademicGroup.fromCode(loadedProfileForOnboarding.academicGroup, currentCls)
+        AcademicOnboardingDialog(
+            initialFullName = loadedProfileForOnboarding.displayName.ifBlank { userDisplayName.orEmpty() },
+            initialExtras = scopedAcademicExtras,
+            initialClass = currentCls,
+            initialGroup = currentGrp,
+            isFirstTimeAfterSignIn = true,
+            onSave = { extras, chosenClass, chosenGroup ->
+                dismissedAcademicOnboardingForUid = activeUid
+                scope.launch {
+                    preferencesRepo.saveAcademicExtras(extras, activeUid)
+                    val combinedName = listOf(extras.firstName, extras.lastName)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                    mainViewModel?.updateProfileDetails(
+                        combinedName.ifBlank { loadedProfileForOnboarding.displayName },
+                        loadedProfileForOnboarding.district.orEmpty().ifBlank { "Larkana" },
+                        loadedProfileForOnboarding.dailyGoalMcqs.toInt()
+                    )
+                    mainViewModel?.updateClassAndGroup(chosenClass, chosenGroup)
+                }
+            },
+            onDismiss = {
+                dismissedAcademicOnboardingForUid = activeUid
+            }
+        )
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusMessage) {
@@ -709,6 +767,10 @@ private fun LarkanaMainShell(
                             onOpenVoiceTeacher = { navController.navigate(NavRoutes.TALK_TO_TEACHER) },
                             onOpenEnglishTeacher = { navController.navigate(NavRoutes.ENGLISH_TEACHER) },
                             onOpenBoardResults = { navController.navigate(NavRoutes.BOARD_RESULTS) },
+                            onOpenResultAnalysis = { navController.navigate(NavRoutes.RESULT_ANALYSIS) },
+                            onOpenTextbookLibrary = { navController.navigate(NavRoutes.TEXTBOOK_LIBRARY) },
+                            onOpenFreeCourses = { navController.navigate(NavRoutes.FREE_COURSES) },
+                            onOpenAchievements = { navController.navigate(NavRoutes.ACHIEVEMENTS) },
                             onOpenStudyProgress = { navController.navigate(NavRoutes.STUDY_PROGRESS) },
                             onOpenBookmarks = { navController.navigate(NavRoutes.BOOKMARKS) },
                             onOpenSettings = { navController.navigate(NavRoutes.SETTINGS) }
@@ -722,9 +784,26 @@ private fun LarkanaMainShell(
                         ClassSelectionScreen(
                             currentClass = cls,
                             currentGroup = grp,
+                            classHistory = scopedClassHistory,
                             onSelectClass = { newClass, newGroup ->
                                 mainViewModel?.updateClassAndGroup(newClass, newGroup)
                                     ?: guestViewModel?.updateClassAndGroup(newClass, newGroup)
+                            },
+                            onPromoteClass = { targetClass, targetGroup ->
+                                scope.launch {
+                                    preferencesRepo.recordClassPromotion(
+                                        ClassHistoryEntry(
+                                            fromClassCode = cls.code,
+                                            toClassCode = targetClass.code,
+                                            academicGroupCode = targetGroup.code,
+                                            confirmedByStudent = true
+                                        ),
+                                        scopeKey = activeUid
+                                    )
+                                    mainViewModel?.updateClassAndGroup(targetClass, targetGroup)
+                                        ?: guestViewModel?.updateClassAndGroup(targetClass, targetGroup)
+                                    snackbarHostState.showSnackbar("Promoted to ${targetClass.title}. Previous progress preserved.")
+                                }
                             },
                             onBack = { navController.popBackStack() }
                         )
@@ -937,6 +1016,11 @@ private fun LarkanaMainShell(
                             profileState = profileState,
                             studyTools = effectiveStudyTools,
                             voiceViewModel = voiceTeacherViewModel,
+                            onSelectVoiceGender = { gender ->
+                                scope.launch {
+                                    preferencesRepo.setPreferredVoiceGender(gender)
+                                }
+                            },
                             onBack = { navController.popBackStack() }
                         )
                     }
@@ -951,7 +1035,96 @@ private fun LarkanaMainShell(
                     }
 
                     composable(NavRoutes.BOARD_RESULTS) {
+                        val activeProfile = (profileState as? UiState.Success)?.data
+                        val cls = ClassLevel.fromCode(activeProfile?.selectedClass)
+                        val grp = AcademicGroup.fromCode(activeProfile?.academicGroup, cls)
                         BoardResultsScreen(
+                            onBack = { navController.popBackStack() },
+                            studentName = activeProfile?.displayName?.ifBlank { "Student" } ?: "Student",
+                            studentPhotoUrl = effectiveStudyTools.localPhotoPath ?: activeProfile?.photoUrl,
+                            classLevel = cls,
+                            academicGroup = grp,
+                            tutorRepository = sharedGeminiRepo,
+                            onOpenUploadFallback = { navController.navigate(NavRoutes.RESULT_ANALYSIS) }
+                        )
+                    }
+
+                    composable(NavRoutes.RESULT_ANALYSIS) {
+                        ResultAnalysisScreen(
+                            profileState = profileState,
+                            attemptsState = attemptsState,
+                            studyTools = effectiveStudyTools,
+                            onSaveAnalysis = { record ->
+                                preferencesRepo.saveResultAnalysis(record)
+                            },
+                            onDeleteAnalysis = { analysisId ->
+                                preferencesRepo.deleteResultAnalysis(analysisId)
+                            },
+                            onOpenMcqPractice = { navController.navigate(NavRoutes.mcqPractice()) },
+                            onOpenSubjects = { navigateTopTab(NavRoutes.SUBJECTS) },
+                            onNotify = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(NavRoutes.TEXTBOOK_LIBRARY) {
+                        TextbookLibraryScreen(
+                            profileState = profileState,
+                            studyTools = effectiveStudyTools,
+                            onSaveLocalTextbookPdf = { bookId, path ->
+                                preferencesRepo.saveTextbookLocalPdfPath(bookId, path)
+                            },
+                            onAskAiTutor = { prompt -> navController.navigate(NavRoutes.aiTutor(prompt)) },
+                            onNotify = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(NavRoutes.FREE_COURSES) {
+                        CoursesScreen(
+                            profileState = profileState,
+                            studyTools = effectiveStudyTools,
+                            onToggleLessonCompleted = { lessonId ->
+                                preferencesRepo.toggleCourseLessonCompleted(lessonId)
+                            },
+                            onSaveCertificate = { cert ->
+                                preferencesRepo.saveCertificate(cert)
+                            },
+                            onOpenNotes = { subjId, chapId ->
+                                navController.navigate(NavRoutes.notes(subjId, chapId))
+                            },
+                            onOpenMcqPractice = { subjId, chapTitle ->
+                                navController.navigate(NavRoutes.mcqPractice(subjId, chapTitle))
+                            },
+                            onOpenEnglishCoach = { navController.navigate(NavRoutes.ENGLISH_TEACHER) },
+                            onOpenPastPapers = { navController.navigate(NavRoutes.PAST_PAPERS) },
+                            onOpenAchievements = { navController.navigate(NavRoutes.ACHIEVEMENTS) },
+                            onNotify = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(NavRoutes.ACHIEVEMENTS) {
+                        AchievementsCertificatesScreen(
+                            profileState = profileState,
+                            attemptsState = attemptsState,
+                            studyTools = effectiveStudyTools,
+                            onRecordUnlockedBadges = { badgeIds ->
+                                preferencesRepo.recordUnlockedBadgeIds(badgeIds)
+                            },
+                            onSaveCertificate = { cert ->
+                                preferencesRepo.saveCertificate(cert)
+                            },
+                            onOpenCourses = { navController.navigate(NavRoutes.FREE_COURSES) },
+                            onNotify = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
                             onBack = { navController.popBackStack() }
                         )
                     }
@@ -964,6 +1137,8 @@ private fun LarkanaMainShell(
                             isSignedIn = isSignedIn,
                             onOpenProfile = { navigateTopTab(NavRoutes.PROFILE) },
                             onOpenSubjectNotes = { subjId, chapId -> navController.navigate(NavRoutes.notes(subjId, chapId)) },
+                            onOpenResultAnalysis = { navController.navigate(NavRoutes.RESULT_ANALYSIS) },
+                            onOpenAchievements = { navController.navigate(NavRoutes.ACHIEVEMENTS) },
                             onBack = { navController.popBackStack() }
                         )
                     }
@@ -1003,6 +1178,47 @@ private fun LarkanaMainShell(
                                 mainViewModel?.updateProfileDetails(name, dist, goal)
                                     ?: guestViewModel?.updateProfileDetails(name, dist, goal)
                             },
+                            onSaveAcademicExtras = { extras, chosenClass, chosenGroup ->
+                                scope.launch {
+                                    preferencesRepo.saveAcademicExtras(extras, activeUid)
+                                    val combinedName = listOf(extras.firstName, extras.lastName)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" ")
+                                    val activeProf = (profileState as? UiState.Success)?.data
+                                    if (combinedName.isNotBlank() && activeProf != null) {
+                                        mainViewModel?.updateProfileDetails(
+                                            combinedName,
+                                            activeProf.district.orEmpty().ifBlank { "Larkana" },
+                                            activeProf.dailyGoalMcqs.toInt()
+                                        ) ?: guestViewModel?.updateProfileDetails(
+                                            combinedName,
+                                            activeProf.district.orEmpty().ifBlank { "Larkana" },
+                                            activeProf.dailyGoalMcqs.toInt()
+                                        )
+                                    }
+                                    mainViewModel?.updateClassAndGroup(chosenClass, chosenGroup)
+                                        ?: guestViewModel?.updateClassAndGroup(chosenClass, chosenGroup)
+                                    snackbarHostState.showSnackbar("Academic profile saved")
+                                }
+                            },
+                            onPromoteClass = { targetClass, targetGroup ->
+                                val activeProf = (profileState as? UiState.Success)?.data
+                                val fromClass = ClassLevel.fromCode(activeProf?.selectedClass)
+                                scope.launch {
+                                    preferencesRepo.recordClassPromotion(
+                                        ClassHistoryEntry(
+                                            fromClassCode = fromClass.code,
+                                            toClassCode = targetClass.code,
+                                            academicGroupCode = targetGroup.code,
+                                            confirmedByStudent = true
+                                        ),
+                                        scopeKey = activeUid
+                                    )
+                                    mainViewModel?.updateClassAndGroup(targetClass, targetGroup)
+                                        ?: guestViewModel?.updateClassAndGroup(targetClass, targetGroup)
+                                    snackbarHostState.showSnackbar("Promoted to ${targetClass.title}. Previous progress preserved.")
+                                }
+                            },
                             onPickProfilePhoto = { uri ->
                                 val vm = mainViewModel
                                 if (vm != null) {
@@ -1035,12 +1251,20 @@ private fun LarkanaMainShell(
                                     }
                                 }
                             },
+                            googleAccountPhotoUrl = userPhotoUrl,
+                            onRestoreGooglePhoto = {
+                                val gUrl = userPhotoUrl
+                                if (!gUrl.isNullOrBlank()) {
+                                    mainViewModel?.restoreGoogleProfilePhoto(gUrl, preferencesRepo)
+                                }
+                            },
                             onSelectLanguage = { lang ->
                                 scope.launch { preferencesRepo.setPreferredLanguage(lang) }
                             },
                             onOpenClassSelection = { navController.navigate(NavRoutes.CLASS_SELECTION) },
                             onOpenAcademicGroups = { navController.navigate(NavRoutes.ACADEMIC_GROUPS) },
                             onOpenStudyProgress = { navController.navigate(NavRoutes.STUDY_PROGRESS) },
+                            onOpenAchievements = { navController.navigate(NavRoutes.ACHIEVEMENTS) },
                             onOpenSettings = { navController.navigate(NavRoutes.SETTINGS) },
                             onOpenAdminPanel = { navController.navigate(NavRoutes.ADMIN_PANEL) },
                             onSendAdminVerification = {

@@ -155,6 +155,26 @@ class MainViewModel(
         }
     }
 
+    fun restoreGoogleProfilePhoto(
+        googlePhotoUrl: String,
+        preferencesRepo: UserPreferencesRepository,
+        onComplete: (Result<Unit>) -> Unit = {}
+    ) {
+        if (_isPhotoUpdating.value || googlePhotoUrl.isBlank()) return
+        viewModelScope.launch {
+            _isPhotoUpdating.value = true
+            preferencesRepo.clearLocalProfilePhoto(currentUserId)
+            val result = repository.updateProfilePhotoUrl(photoUrl = googlePhotoUrl)
+            _isPhotoUpdating.value = false
+            result.onSuccess {
+                _statusMessage.value = "Google profile photo restored"
+            }.onFailure { err ->
+                _statusMessage.value = sanitizeErrorForStudent(err, "Could not restore Google profile photo.")
+            }
+            onComplete(result)
+        }
+    }
+
     fun ensureInitialized(displayName: String?, email: String?, photoUrl: String?) {
         viewModelScope.launch {
             repository.ensureProfileInitialized(displayName, email, photoUrl)

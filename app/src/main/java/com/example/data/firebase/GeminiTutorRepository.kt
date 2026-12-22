@@ -5,12 +5,15 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.model.AcademicGroup
+import com.example.data.model.AiResultAnalysisOutput
 import com.example.data.model.ClassLevel
 import com.example.data.model.DifficultyLevel
 import com.example.data.model.EnglishLevel
 import com.example.data.model.EnglishTopicFocus
 import com.example.data.model.McqQuestion
 import com.example.data.model.PreferredLanguage
+import com.example.data.model.VoiceGender
+import com.example.data.result.BoardResultTextExtractor
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
@@ -108,6 +111,11 @@ interface GeminiModelGateway {
     ): String
 
     suspend fun generateEnglishTeacherJson(
+        modelName: String,
+        prompt: String
+    ): String = "{}"
+
+    suspend fun generateResultAnalysisJson(
         modelName: String,
         prompt: String
     ): String = "{}"
@@ -292,13 +300,35 @@ class GeminiTutorRepository(
 
         private val voiceTeacherSystemPrompt = content {
             text(
-                "You are a warm, attentive school teacher having a live voice conversation with a Pakistani Class 9–12 student " +
-                    "studying the Sindh Textbook Board (STBB) curriculum.\n" +
-                    "Speak naturally in crisp, spoken sentences (typically 2 to 4 sentences). Avoid markdown syntax, asterisks, bullet symbols, " +
-                    "fenced code blocks, or emojis because your reply will be read aloud via Text-to-Speech. Match the requested language " +
-                    "(English, Urdu, or Roman Urdu) and keep greetings brief and natural."
+                "You are a warm, attentive Pakistani school teacher having a live voice conversation with a Class 9–12 student " +
+                    "studying the Sindh Textbook Board (STBB) curriculum in Larkana.\n" +
+                    "Language & Urdu rules:\n" +
+                    "- Carefully understand English, Urdu (Nastaliq script), Roman Urdu, and mixed Urdu-English speech.\n" +
+                    "- When Urdu is requested, respond in clear, natural, everyday Pakistani Urdu (using clean Urdu script so Text-to-Speech pronounces it accurately). " +
+                    "Keep science terms clear (you may mention the English term briefly when helpful).\n" +
+                    "- When Roman Urdu is requested, speak naturally in friendly Roman Urdu / Urdu mix.\n" +
+                    "- Speak in crisp spoken sentences (typically 2 to 4 sentences). Avoid markdown syntax, asterisks, bullet symbols, " +
+                    "fenced code blocks, or emojis because your reply will be read aloud."
             )
         }
+
+        private val resultAnalysisSchema = Schema.obj(
+            properties = mapOf(
+                "explanation" to Schema.string(description = "Clear student-friendly summary analyzing ONLY facts present in the extracted board result text"),
+                "strengths" to Schema.array(
+                    items = Schema.string(),
+                    description = "0 to 3 honest strengths explicitly supported by the extracted result data"
+                ),
+                "areasToImprove" to Schema.array(
+                    items = Schema.string(),
+                    description = "0 to 3 honest focus areas explicitly supported by the extracted result data (leave empty if insufficient detail)"
+                ),
+                "nextSteps" to Schema.array(
+                    items = Schema.string(),
+                    description = "2 to 3 actionable study next steps for BISE Larkana preparation"
+                )
+            )
+        )
 
         private val mcqSchema = Schema.obj(
             properties = mapOf(
@@ -429,35 +459,60 @@ class GeminiTutorRepository(
             }
         }
 
+        private fun getResultAnalysisModel(modelName: String): GenerativeModel {
+            return mcqModels.getOrPut("result::$modelName") {
+                val app = requireFirebaseApp()
+                Firebase.ai(app = app, backend = GenerativeBackend.googleAI()).generativeModel(
+                    modelName = modelName,
+                    generationConfig = generationConfig {
+                        temperature = 0.2f
+                        maxOutputTokens = 1024
+                        responseMimeType = "application/json"
+                        responseSchema = resultAnalysisSchema
+                        thinkingConfig = thinkingConfig {
+                            thinkingLevel = if (modelName == GeminiModels.PRIMARY) {
+                                ThinkingLevel.LOW
+                            } else {
+                                ThinkingLevel.MINIMAL
+                            }
+                        }
+                    },
+                    requestOptions = longRequestOptions
+                )
+            }
+        }
+
         @OptIn(PublicPreviewAPI::class)
         fun createLiveVoiceModel(
             modelName: String,
             classLevel: ClassLevel,
             academicGroup: AcademicGroup,
-            preferredLanguage: PreferredLanguage
+            preferredLanguage: PreferredLanguage,
+            voiceGender: VoiceGender = VoiceGender.FEMALE
         ): LiveGenerativeModel {
             val app = requireFirebaseApp()
             val langInstruction = when (preferredLanguage) {
-                PreferredLanguage.ENGLISH -> "English"
-                PreferredLanguage.URDU -> "Urdu"
-                PreferredLanguage.ROMAN_URDU -> "Urdu and Roman Urdu (mixed Pakistani classroom style)"
+                PreferredLanguage.ENGLISH -> "clear natural English"
+                PreferredLanguage.URDU -> "clear, fluent Pakistani Urdu (spoken Urdu, natural pronunciation, understandable for a Sindh student)"
+                PreferredLanguage.ROMAN_URDU -> "natural conversational Urdu and Roman Urdu (mixed Pakistani classroom style)"
             }
             val liveSystemInstruction = content {
                 text(
                     "You are a warm, attentive live AI school teacher having a real-time two-way voice phone call " +
                         "with a Pakistani ${classLevel.title} (${academicGroup.title}) student studying the Sindh Textbook Board (STBB) syllabus.\n" +
                         "Rules for live voice conversation:\n" +
-                        "1. Speak naturally, conversationally, and directly in $langInstruction.\n" +
-                        "2. Keep most spoken replies concise (1 to 4 natural sentences) so the student can ask follow-ups or interrupt anytime.\n" +
-                        "3. Never read out markdown symbols, asterisks, hashtags, URLs, or model/system names.\n" +
-                        "4. If interrupted mid-sentence, stop cleanly and respond immediately to what the student just asked."
+                        "1. Understand English, Urdu, Roman Urdu, and mixed Urdu-English questions accurately, even with Pakistani accents.\n" +
+                        "2. Respond naturally, conversationally, and directly in $langInstruction.\n" +
+                        "3. Keep most spoken replies concise (1 to 4 natural sentences) so the student can ask follow-ups or interrupt anytime.\n" +
+                        "4. Never read out markdown symbols, asterisks, hashtags, URLs, or model/system names.\n" +
+                        "5. If interrupted mid-sentence, stop cleanly and respond immediately to what the student just asked."
                 )
             }
             return Firebase.ai(app = app, backend = GenerativeBackend.googleAI()).liveModel(
                 modelName = modelName,
                 generationConfig = liveGenerationConfig {
                     responseModality = ResponseModality.AUDIO
-                    speechConfig = SpeechConfig(voice = Voice("Aoede"))
+                    speechConfig = SpeechConfig(voice = Voice(voiceGender.liveVoiceName))
                     inputAudioTranscription = AudioTranscriptionConfig()
                     outputAudioTranscription = AudioTranscriptionConfig()
                     realtimeInputConfig = realtimeInputConfig {
@@ -525,6 +580,11 @@ class GeminiTutorRepository(
         override suspend fun generateEnglishTeacherJson(modelName: String, prompt: String): String {
             val response = getEnglishTeacherModel(modelName).generateContent(prompt)
             return response.text ?: throw IllegalStateException("English Teacher returned an empty payload.")
+        }
+
+        override suspend fun generateResultAnalysisJson(modelName: String, prompt: String): String {
+            val response = getResultAnalysisModel(modelName).generateContent(prompt)
+            return response.text ?: throw IllegalStateException("Result Analyzer returned an empty payload.")
         }
 
         override suspend fun runVoiceTeacherPrompt(modelName: String, prompt: String): String {
@@ -1147,7 +1207,8 @@ class GeminiTutorRepository(
     suspend fun openLiveVoiceSession(
         classLevel: ClassLevel,
         academicGroup: AcademicGroup,
-        preferredLanguage: PreferredLanguage
+        preferredLanguage: PreferredLanguage,
+        voiceGender: VoiceGender = VoiceGender.FEMALE
     ): Result<LiveSession> {
         val attemptLog = mutableListOf<String>()
         return try {
@@ -1169,7 +1230,8 @@ class GeminiTutorRepository(
                             modelName = liveModelName,
                             classLevel = classLevel,
                             academicGroup = academicGroup,
-                            preferredLanguage = preferredLanguage
+                            preferredLanguage = preferredLanguage,
+                            voiceGender = voiceGender
                         )
                         val session = withTimeout(LIVE_CONNECT_TIMEOUT_MS) {
                             liveModel.connect()
@@ -1263,6 +1325,85 @@ class GeminiTutorRepository(
             val classified = classifyAiThrowable(e, BuildConfig.DEBUG)
             safeLogError("Voice teacher reply failed", e)
             Result.failure(IllegalStateException(classified.userFriendlyMessage, e))
+        } finally {
+            _transientStatusMessage.value = null
+        }
+    }
+
+    /**
+     * Sends strictly extracted board result text (never invented data) to Firebase AI Logic
+     * to produce student-friendly explanation, strengths, areas to improve, and next steps.
+     * Falls back cleanly to deterministic verified parsing if offline or AI call fails.
+     */
+    suspend fun analyzeExtractedBoardResult(
+        extractedText: String,
+        classLevel: ClassLevel,
+        academicGroup: AcademicGroup,
+        studentName: String,
+        studentPhotoUrl: String? = null
+    ): AiResultAnalysisOutput {
+        val parsed = BoardResultTextExtractor.parseVerifiedFields(
+            rawText = extractedText,
+            studentName = studentName,
+            studentPhotoUrl = studentPhotoUrl
+        )
+        if (parsed.extractionFailed) return parsed
+
+        val attemptLog = mutableListOf<String>()
+        return try {
+            if (appContext != null) requireFirebaseApp()
+            verifyAppCheckBeforeInference(attemptLog)
+            val prompt = BoardResultTextExtractor.buildVerifiedPromptContext(
+                parsed = parsed,
+                classLevel = classLevel,
+                academicGroup = academicGroup
+            )
+            val exec = executeUnaryWithRetryAndFallback(
+                operationLabel = "Smart Result Analyzer",
+                attemptLog = attemptLog
+            ) { modelName ->
+                gateway.generateResultAnalysisJson(modelName, prompt)
+            }
+            _activeModelName.value = exec.modelUsed
+            val root = JSONObject(exec.value)
+            val explanation = root.optString("explanation", "").trim().ifBlank { parsed.explanation }
+            val strengths = buildList {
+                val arr = root.optJSONArray("strengths")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i, "").trim().takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }.take(3)
+            val areas = buildList {
+                val arr = root.optJSONArray("areasToImprove")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i, "").trim().takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }.take(3)
+            val nextSteps = buildList {
+                val arr = root.optJSONArray("nextSteps")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i, "").trim().takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }.take(3).ifEmpty { parsed.nextSteps }
+
+            parsed.copy(
+                explanation = explanation,
+                strengths = strengths,
+                areasToImprove = areas,
+                nextSteps = nextSteps,
+                usedAiSummary = true
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            safeLogError("AI result analysis fallback to verified summary", e)
+            parsed.copy(usedAiSummary = false)
         } finally {
             _transientStatusMessage.value = null
         }

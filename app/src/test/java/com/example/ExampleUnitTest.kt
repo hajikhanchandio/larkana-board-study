@@ -867,7 +867,8 @@ class ExampleUnitTest {
                 override suspend fun startSession(
                     classLevel: ClassLevel,
                     academicGroup: AcademicGroup,
-                    preferredLanguage: PreferredLanguage
+                    preferredLanguage: PreferredLanguage,
+                    voiceGender: com.example.data.model.VoiceGender
                 ): Result<Unit> {
                     startedCount++
                     eventsFlow.emit(com.example.data.firebase.LiveVoiceEvent.Connected)

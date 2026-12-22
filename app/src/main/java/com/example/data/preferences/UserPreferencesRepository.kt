@@ -13,18 +13,23 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.firebase.LocalProfilePhotoHelper
 import com.example.data.model.AcademicGroup
 import com.example.data.model.BookmarkItem
+import com.example.data.model.CertificateRecord
+import com.example.data.model.ClassHistoryEntry
 import com.example.data.model.ClassLevel
 import com.example.data.model.ContinueLearningRecord
 import com.example.data.model.EnglishLessonRecord
 import com.example.data.model.ExamPrepTask
 import com.example.data.model.PreferredLanguage
 import com.example.data.model.QuizAttempt
+import com.example.data.model.ResultAnalysisRecord
 import com.example.data.model.SavedQuestionItem
+import com.example.data.model.StudentAcademicExtras
 import com.example.data.model.StudentProfile
 import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.ThemeMode
 import com.example.data.model.TutorChatMessageRecord
 import com.example.data.model.TutorChatSession
+import com.example.data.model.VoiceGender
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -45,12 +50,20 @@ class UserPreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
+        val PREFERRED_VOICE_GENDER = stringPreferencesKey("preferred_voice_gender")
         val LOCAL_PROFILE_PHOTO_PATH = stringPreferencesKey("local_profile_photo_path")
         val COMPLETED_CHAPTER_IDS = stringSetPreferencesKey("completed_chapter_ids")
         val RECENT_SUBJECT_IDS = stringPreferencesKey("recent_subject_ids")
         val CONTINUE_LEARNING_JSON = stringPreferencesKey("continue_learning_json")
         val ENGLISH_LESSONS_JSON = stringPreferencesKey("english_lessons_json")
         val SAVED_QUESTIONS_JSON = stringPreferencesKey("saved_questions_json")
+        val SAVED_ANALYSES_JSON = stringPreferencesKey("saved_analyses_json")
+        val COMPLETED_COURSE_LESSON_IDS = stringSetPreferencesKey("completed_course_lesson_ids")
+        val UNLOCKED_BADGE_DATES_JSON = stringPreferencesKey("unlocked_badge_dates_json")
+        val ISSUED_CERTIFICATES_JSON = stringPreferencesKey("issued_certificates_json")
+        val DOWNLOADED_TEXTBOOK_PATHS_JSON = stringPreferencesKey("downloaded_textbook_paths_json")
+        val ACADEMIC_EXTRAS_JSON = stringPreferencesKey("academic_extras_json")
+        val CLASS_HISTORY_JSON = stringPreferencesKey("class_history_json")
 
         // Guest-mode local preferences (used when user has not signed in with Google)
         val GUEST_DISPLAY_NAME = stringPreferencesKey("guest_display_name")
@@ -85,14 +98,24 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.map { it.trim() }
                 ?.filter { it.isNotBlank() }
                 .orEmpty()
+            val textbookPaths = ExpansionJsonCodec.decodeStringMap(prefs[Keys.DOWNLOADED_TEXTBOOK_PATHS_JSON])
+                .filterValues { File(it).exists() }
             StudyToolsSnapshot(
                 preferredLanguage = PreferredLanguage.fromCode(prefs[Keys.PREFERRED_LANGUAGE]),
+                preferredVoiceGender = VoiceGender.fromCode(prefs[Keys.PREFERRED_VOICE_GENDER]),
                 localPhotoPath = photoPath,
                 completedChapterIds = prefs[Keys.COMPLETED_CHAPTER_IDS].orEmpty(),
                 recentSubjectIds = recentList,
                 continueLearning = decodeContinueLearning(prefs[Keys.CONTINUE_LEARNING_JSON]),
                 englishLessons = decodeEnglishLessons(prefs[Keys.ENGLISH_LESSONS_JSON]),
-                savedQuestions = decodeSavedQuestions(prefs[Keys.SAVED_QUESTIONS_JSON])
+                savedQuestions = decodeSavedQuestions(prefs[Keys.SAVED_QUESTIONS_JSON]),
+                savedAnalyses = ExpansionJsonCodec.decodeResultAnalyses(prefs[Keys.SAVED_ANALYSES_JSON]),
+                completedCourseLessonIds = prefs[Keys.COMPLETED_COURSE_LESSON_IDS].orEmpty(),
+                unlockedBadgeDates = ExpansionJsonCodec.decodeLongMap(prefs[Keys.UNLOCKED_BADGE_DATES_JSON]),
+                issuedCertificates = ExpansionJsonCodec.decodeCertificates(prefs[Keys.ISSUED_CERTIFICATES_JSON]),
+                downloadedTextbookPaths = textbookPaths,
+                academicExtras = ExpansionJsonCodec.decodeAcademicExtras(prefs[Keys.ACADEMIC_EXTRAS_JSON]),
+                classHistory = ExpansionJsonCodec.decodeClassHistory(prefs[Keys.CLASS_HISTORY_JSON])
             )
         }
 
@@ -152,6 +175,74 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setPreferredLanguage(language: PreferredLanguage) {
         context.studentPrefsDataStore.edit { prefs ->
             prefs[Keys.PREFERRED_LANGUAGE] = language.code
+        }
+    }
+
+    suspend fun setPreferredVoiceGender(gender: VoiceGender) {
+        context.studentPrefsDataStore.edit { prefs ->
+            prefs[Keys.PREFERRED_VOICE_GENDER] = gender.code
+        }
+    }
+
+    private fun scopedAcademicExtrasKey(scopeKey: String?): Preferences.Key<String> {
+        val safeUid = normalizeScope(scopeKey)
+        return if (safeUid == null) {
+            Keys.ACADEMIC_EXTRAS_JSON
+        } else {
+            stringPreferencesKey("academic_extras_json_$safeUid")
+        }
+    }
+
+    private fun scopedClassHistoryKey(scopeKey: String?): Preferences.Key<String> {
+        val safeUid = normalizeScope(scopeKey)
+        return if (safeUid == null) {
+            Keys.CLASS_HISTORY_JSON
+        } else {
+            stringPreferencesKey("class_history_json_$safeUid")
+        }
+    }
+
+    fun observeAcademicExtras(scopeKey: String?): Flow<StudentAcademicExtras> {
+        val key = scopedAcademicExtrasKey(scopeKey)
+        return context.studentPrefsDataStore.data.map { prefs ->
+            ExpansionJsonCodec.decodeAcademicExtras(prefs[key])
+        }
+    }
+
+    suspend fun saveAcademicExtras(extras: StudentAcademicExtras, scopeKey: String? = null) {
+        val sanitized = extras.copy(
+            firstName = extras.firstName.trim().take(40),
+            lastName = extras.lastName.trim().take(40),
+            rollNumber = extras.rollNumber.trim().take(24),
+            formNumber = extras.formNumber.trim().take(24),
+            institution = extras.institution.trim().take(80)
+        )
+        val key = scopedAcademicExtrasKey(scopeKey)
+        context.studentPrefsDataStore.edit { prefs ->
+            prefs[key] = ExpansionJsonCodec.encodeAcademicExtras(sanitized)
+            if (normalizeScope(scopeKey) != null) {
+                prefs[Keys.ACADEMIC_EXTRAS_JSON] = ExpansionJsonCodec.encodeAcademicExtras(sanitized)
+            }
+        }
+    }
+
+    fun observeClassHistory(scopeKey: String?): Flow<List<ClassHistoryEntry>> {
+        val key = scopedClassHistoryKey(scopeKey)
+        return context.studentPrefsDataStore.data.map { prefs ->
+            ExpansionJsonCodec.decodeClassHistory(prefs[key])
+        }
+    }
+
+    suspend fun recordClassPromotion(entry: ClassHistoryEntry, scopeKey: String? = null) {
+        val key = scopedClassHistoryKey(scopeKey)
+        context.studentPrefsDataStore.edit { prefs ->
+            val current = ExpansionJsonCodec.decodeClassHistory(prefs[key])
+            val updated = (listOf(entry) + current).take(20)
+            val encoded = ExpansionJsonCodec.encodeClassHistory(updated)
+            prefs[key] = encoded
+            if (normalizeScope(scopeKey) != null) {
+                prefs[Keys.CLASS_HISTORY_JSON] = encoded
+            }
         }
     }
 
@@ -295,6 +386,91 @@ class UserPreferencesRepository(private val context: Context) {
             val updated = decodeSavedQuestions(prefs[Keys.SAVED_QUESTIONS_JSON])
                 .filterNot { it.id == questionId }
             prefs[Keys.SAVED_QUESTIONS_JSON] = encodeSavedQuestions(updated)
+        }
+    }
+
+    suspend fun saveResultAnalysis(record: ResultAnalysisRecord) {
+        context.studentPrefsDataStore.edit { prefs ->
+            val existing = ExpansionJsonCodec.decodeResultAnalyses(prefs[Keys.SAVED_ANALYSES_JSON])
+                .filterNot { it.id == record.id }
+            val updated = (listOf(record) + existing).take(30)
+            prefs[Keys.SAVED_ANALYSES_JSON] = ExpansionJsonCodec.encodeResultAnalyses(updated)
+        }
+    }
+
+    suspend fun deleteResultAnalysis(recordId: String) {
+        context.studentPrefsDataStore.edit { prefs ->
+            val updated = ExpansionJsonCodec.decodeResultAnalyses(prefs[Keys.SAVED_ANALYSES_JSON])
+                .filterNot { it.id == recordId }
+            prefs[Keys.SAVED_ANALYSES_JSON] = ExpansionJsonCodec.encodeResultAnalyses(updated)
+        }
+    }
+
+    suspend fun toggleCourseLessonCompleted(lessonId: String): Boolean {
+        var nowDone = false
+        context.studentPrefsDataStore.edit { prefs ->
+            val current = prefs[Keys.COMPLETED_COURSE_LESSON_IDS].orEmpty().toMutableSet()
+            nowDone = if (lessonId in current) {
+                current.remove(lessonId)
+                false
+            } else {
+                current.add(lessonId)
+                true
+            }
+            prefs[Keys.COMPLETED_COURSE_LESSON_IDS] = current
+        }
+        return nowDone
+    }
+
+    suspend fun markCourseLessonCompleted(lessonId: String) {
+        context.studentPrefsDataStore.edit { prefs ->
+            val current = prefs[Keys.COMPLETED_COURSE_LESSON_IDS].orEmpty().toMutableSet()
+            if (current.add(lessonId)) {
+                prefs[Keys.COMPLETED_COURSE_LESSON_IDS] = current
+            }
+        }
+    }
+
+    suspend fun recordUnlockedBadgeIds(badgeIds: List<String>) {
+        if (badgeIds.isEmpty()) return
+        context.studentPrefsDataStore.edit { prefs ->
+            val current = ExpansionJsonCodec.decodeLongMap(prefs[Keys.UNLOCKED_BADGE_DATES_JSON]).toMutableMap()
+            var changed = false
+            val now = System.currentTimeMillis()
+            badgeIds.forEach { id ->
+                if (!current.containsKey(id)) {
+                    current[id] = now
+                    changed = true
+                }
+            }
+            if (changed) {
+                prefs[Keys.UNLOCKED_BADGE_DATES_JSON] = ExpansionJsonCodec.encodeLongMap(current)
+            }
+        }
+    }
+
+    suspend fun saveCertificate(certificate: CertificateRecord) {
+        context.studentPrefsDataStore.edit { prefs ->
+            val existing = ExpansionJsonCodec.decodeCertificates(prefs[Keys.ISSUED_CERTIFICATES_JSON])
+                .filterNot { it.courseId == certificate.courseId }
+            val updated = (listOf(certificate) + existing).take(40)
+            prefs[Keys.ISSUED_CERTIFICATES_JSON] = ExpansionJsonCodec.encodeCertificates(updated)
+        }
+    }
+
+    suspend fun saveTextbookLocalPdfPath(textbookId: String, absolutePath: String) {
+        context.studentPrefsDataStore.edit { prefs ->
+            val current = ExpansionJsonCodec.decodeStringMap(prefs[Keys.DOWNLOADED_TEXTBOOK_PATHS_JSON]).toMutableMap()
+            current[textbookId] = absolutePath
+            prefs[Keys.DOWNLOADED_TEXTBOOK_PATHS_JSON] = ExpansionJsonCodec.encodeStringMap(current)
+        }
+    }
+
+    suspend fun clearTextbookLocalPdfPath(textbookId: String) {
+        context.studentPrefsDataStore.edit { prefs ->
+            val current = ExpansionJsonCodec.decodeStringMap(prefs[Keys.DOWNLOADED_TEXTBOOK_PATHS_JSON]).toMutableMap()
+            current.remove(textbookId)
+            prefs[Keys.DOWNLOADED_TEXTBOOK_PATHS_JSON] = ExpansionJsonCodec.encodeStringMap(current)
         }
     }
 

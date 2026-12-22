@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.example.data.model.AcademicGroup
 import com.example.data.model.ClassLevel
 import com.example.data.model.PreferredLanguage
+import com.example.data.model.VoiceGender
 import com.google.firebase.ai.type.InlineData
 import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.LiveServerContent
@@ -63,7 +64,8 @@ interface LiveVoiceEngine {
     suspend fun startSession(
         classLevel: ClassLevel,
         academicGroup: AcademicGroup,
-        preferredLanguage: PreferredLanguage
+        preferredLanguage: PreferredLanguage,
+        voiceGender: VoiceGender = VoiceGender.FEMALE
     ): Result<Unit>
 
     suspend fun sendTypedMessage(text: String): Result<Unit>
@@ -125,7 +127,8 @@ class FirebaseLiveVoiceEngine(
     override suspend fun startSession(
         classLevel: ClassLevel,
         academicGroup: AcademicGroup,
-        preferredLanguage: PreferredLanguage
+        preferredLanguage: PreferredLanguage,
+        voiceGender: VoiceGender
     ): Result<Unit> = sessionMutex.withLock {
         cleanupInternal()
 
@@ -142,7 +145,8 @@ class FirebaseLiveVoiceEngine(
         val openedResult = geminiRepo.openLiveVoiceSession(
             classLevel = classLevel,
             academicGroup = academicGroup,
-            preferredLanguage = preferredLanguage
+            preferredLanguage = preferredLanguage,
+            voiceGender = voiceGender
         )
         val session = openedResult.getOrElse { err ->
             return@withLock Result.failure(err)

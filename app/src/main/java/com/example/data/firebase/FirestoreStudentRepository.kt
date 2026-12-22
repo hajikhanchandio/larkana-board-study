@@ -133,7 +133,10 @@ class FirestoreStudentRepository(
                 if (existingEmail.isBlank() && !safeEmail.isNullOrBlank()) {
                     updates["email"] = safeEmail
                 }
-                if (existingPhoto.isBlank() && !safePhoto.isNullOrBlank()) {
+                if (!safePhoto.isNullOrBlank() &&
+                    (existingPhoto.isBlank() ||
+                        (existingPhoto.startsWith("https://lh3.googleusercontent.com") && existingPhoto != safePhoto))
+                ) {
                     updates["photoUrl"] = safePhoto
                 }
                 if (updates.isNotEmpty()) {

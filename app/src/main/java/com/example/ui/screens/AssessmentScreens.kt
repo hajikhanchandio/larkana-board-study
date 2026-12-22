@@ -58,6 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,6 +76,7 @@ import com.example.data.model.ClassLevel
 import com.example.data.model.DifficultyLevel
 import com.example.data.model.ExamPrepTask
 import com.example.data.model.McqQuestion
+import com.example.data.model.OfficialSourceUrls
 import com.example.data.model.QuizAttempt
 import com.example.data.model.QuizMode
 import com.example.data.model.StudentProfile
@@ -1014,15 +1020,30 @@ fun PastPapersScreen(
     onBookmarkPaper: (BookmarkType, String, String, String, String, ClassLevel) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val profile = (profileState as? UiState.Success)?.data
-    val classLevel = ClassLevel.fromCode(profile?.selectedClass)
-    val papers = remember(classLevel) { CurriculumPastPapers.papersFor(classLevel) }
+    val defaultClass = ClassLevel.fromCode(profile?.selectedClass)
+    var selectedClassFilter by remember(defaultClass) { mutableStateOf<ClassLevel?>(defaultClass) }
+    var selectedYear by remember { mutableStateOf<Int?>(null) }
+    var subjectQuery by remember { mutableStateOf("") }
+
+    val availableYears = remember {
+        CurriculumPastPapers.pastPapers.map { it.year }.distinct().sortedDescending()
+    }
+    val papers = remember(selectedClassFilter, selectedYear, subjectQuery) {
+        val q = subjectQuery.trim().lowercase()
+        CurriculumPastPapers.pastPapers.filter { paper ->
+            (selectedClassFilter == null || paper.classLevel == selectedClassFilter) &&
+                (selectedYear == null || paper.year == selectedYear) &&
+                (q.isBlank() || paper.subjectName.lowercase().contains(q) || paper.session.lowercase().contains(q))
+        }
+    }
 
     Scaffold(
         topBar = {
             LarkanaTopBar(
                 title = "BISE Larkana Past Papers",
-                subtitle = "${classLevel.title} • Annual & Supplementary",
+                subtitle = "${selectedClassFilter?.title ?: "All Classes"} • Model & Official Portal",
                 onBackClick = onBack
             )
         }
@@ -1037,17 +1058,98 @@ fun PastPapersScreen(
                     GradientSectionBanner(
                         title = "BISE Exam Papers Archive",
                         subtitle = "Review Section A MCQs, Section B Short Questions & Section C Descriptive Questions.",
-                        badgeText = "${classLevel.title} Archive",
+                        badgeText = "${selectedClassFilter?.title ?: "All Classes"} Archive",
                         icon = Icons.Filled.Description
                     )
+                }
+
+                item {
+                    StudyCard3D(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth().testTag("past_papers_official_source_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Paper Provenance & Official Board", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Bundled cards are In-App Model Practice sets aligned to BISE Larkana format. Check official board notices on biselrk.edu.pk.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OfficialSourceUrls.BISE_LARKANA_SITE)))
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(48.dp).testTag("past_papers_bise_portal_button")
+                            ) {
+                                Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("BISE Portal")
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = subjectQuery,
+                            onValueChange = { subjectQuery = it },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            label = { Text("Filter by subject or session") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("past_papers_search_input")
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = selectedClassFilter == null,
+                                    onClick = { selectedClassFilter = null },
+                                    label = { Text("All Classes") }
+                                )
+                            }
+                            items(ClassLevel.entries, key = { it.code }) { cls ->
+                                FilterChip(
+                                    selected = selectedClassFilter == cls,
+                                    onClick = { selectedClassFilter = cls },
+                                    label = { Text(cls.title) }
+                                )
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = selectedYear == null,
+                                    onClick = { selectedYear = null },
+                                    label = { Text("All Years") }
+                                )
+                            }
+                            items(availableYears, key = { it }) { yr ->
+                                FilterChip(
+                                    selected = selectedYear == yr,
+                                    onClick = { selectedYear = yr },
+                                    label = { Text("$yr") }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (papers.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.Filled.Description,
-                            title = "Papers Updating",
-                            subtitle = "Check back or ask the AI Tutor to generate a full mock past paper for your class."
+                            title = "No Matching Papers",
+                            subtitle = "Adjust the Class or Year filter above, or ask the AI Tutor to generate a full mock past paper."
                         )
                     }
                 } else {
@@ -1055,6 +1157,18 @@ fun PastPapersScreen(
                         var expanded by remember(paper.id) { mutableStateOf(true) }
                         StudyCard3D(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = "${paper.sourceType.badgeLabel} • ${paper.classLevel.title}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,

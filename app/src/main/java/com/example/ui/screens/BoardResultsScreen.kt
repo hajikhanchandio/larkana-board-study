@@ -32,11 +32,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,8 +65,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.firebase.GeminiTutorRepository
+import com.example.data.model.AcademicGroup
+import com.example.data.model.AiResultAnalysisOutput
+import com.example.data.model.ClassLevel
+import com.example.data.result.BoardResultTextExtractor
+import com.example.ui.components.AiResultAnalysisDialog
 import com.example.ui.components.LarkanaTopBar
 import com.example.ui.components.StudyCard3D
+import kotlinx.coroutines.launch
 
 object BiseResultsPortal {
     const val OFFICIAL_RESULTS_URL = "https://results.biselrk.edu.pk"
@@ -74,9 +85,16 @@ object BiseResultsPortal {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun BoardResultsScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    studentName: String = "Student",
+    studentPhotoUrl: String? = null,
+    classLevel: ClassLevel = ClassLevel.CLASS_9,
+    academicGroup: AcademicGroup = AcademicGroup.SCIENCE_BIO,
+    tutorRepository: GeminiTutorRepository? = null,
+    onOpenUploadFallback: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
@@ -84,8 +102,11 @@ fun BoardResultsScreen(
     var canGoForward by remember { mutableStateOf(false) }
     var currentUrl by remember { mutableStateOf(BiseResultsPortal.OFFICIAL_RESULTS_URL) }
     var pageErrorMessage by remember { mutableStateOf<String?>(null) }
+    var showAnalysisDialog by remember { mutableStateOf(false) }
+    var isAnalyzingResult by remember { mutableStateOf(false) }
+    var analysisResult by remember { mutableStateOf<AiResultAnalysisOutput?>(null) }
 
-    BackHandler(enabled = canGoBack) {
+    BackHandler(enabled = canGoBack && !showAnalysisDialog) {
         webViewRef?.goBack()
     }
 
@@ -102,7 +123,62 @@ fun BoardResultsScreen(
         webViewRef?.loadUrl(url)
     }
 
+    fun triggerAnalyzeCurrentPage() {
+        val activeWebView = webViewRef
+        showAnalysisDialog = true
+        isAnalyzingResult = true
+        analysisResult = null
+
+        if (activeWebView == null) {
+            analysisResult = BoardResultTextExtractor.parseVerifiedFields(
+                rawText = "",
+                studentName = studentName,
+                studentPhotoUrl = studentPhotoUrl
+            )
+            isAnalyzingResult = false
+            return
+        }
+
+        activeWebView.evaluateJavascript(BoardResultTextExtractor.READ_ONLY_EXTRACTION_JS) { rawJson ->
+            val extracted = BoardResultTextExtractor.unpackWebViewEvalJson(rawJson)
+            scope.launch {
+                val computed = if (tutorRepository != null) {
+                    tutorRepository.analyzeExtractedBoardResult(
+                        extractedText = extracted,
+                        classLevel = classLevel,
+                        academicGroup = academicGroup,
+                        studentName = studentName,
+                        studentPhotoUrl = studentPhotoUrl
+                    )
+                } else {
+                    BoardResultTextExtractor.parseVerifiedFields(
+                        rawText = extracted,
+                        studentName = studentName,
+                        studentPhotoUrl = studentPhotoUrl
+                    )
+                }
+                analysisResult = computed
+                isAnalyzingResult = false
+            }
+        }
+    }
+
     Scaffold(
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { triggerAnalyzeCurrentPage() },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null
+                    )
+                },
+                text = { Text("Analyze My Result") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("results_analyze_button")
+            )
+        },
         topBar = {
             LarkanaTopBar(
                 title = "Board Results",
@@ -414,5 +490,27 @@ fun BoardResultsScreen(
                 }
             }
         }
+    }
+
+    if (showAnalysisDialog) {
+        AiResultAnalysisDialog(
+            isLoading = isAnalyzingResult,
+            result = analysisResult,
+            studentName = studentName,
+            studentPhotoUrl = studentPhotoUrl,
+            onUploadFallback = {
+                showAnalysisDialog = false
+                if (onOpenUploadFallback != null) {
+                    onOpenUploadFallback()
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Open Smart Result Analyzer from Study Hub to upload a PDF or screenshot.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onDismiss = { showAnalysisDialog = false }
+        )
     }
 }

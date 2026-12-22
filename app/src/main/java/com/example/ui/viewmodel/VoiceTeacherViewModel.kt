@@ -10,6 +10,7 @@ import com.example.data.firebase.sanitizeErrorForStudent
 import com.example.data.model.AcademicGroup
 import com.example.data.model.ClassLevel
 import com.example.data.model.PreferredLanguage
+import com.example.data.model.VoiceGender
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,8 @@ data class VoiceTeacherUiState(
     val isSpeakerMuted: Boolean = false,
     val micAmplitude: Float = 0f,
     val preferredLanguage: PreferredLanguage = PreferredLanguage.ENGLISH,
+    val selectedVoiceGender: VoiceGender = VoiceGender.FEMALE,
+    val voiceFallbackNotice: String? = null,
     val speechRecognitionAvailable: Boolean = true,
     val partialTranscript: String = "",
     val turns: List<TutorChatMessage> = emptyList(),
@@ -87,10 +90,23 @@ class VoiceTeacherViewModel(
     fun setLanguage(language: PreferredLanguage) {
         val wasLive = _uiState.value.isCallActive && _uiState.value.isLiveVoiceMode
         val changed = _uiState.value.preferredLanguage != language
-        _uiState.update { it.copy(preferredLanguage = language) }
+        _uiState.update { it.copy(preferredLanguage = language, voiceFallbackNotice = null) }
         if (wasLive && changed) {
             startLiveCall(activeClassLevel, activeAcademicGroup)
         }
+    }
+
+    fun setVoiceGender(gender: VoiceGender) {
+        val wasLive = _uiState.value.isCallActive && _uiState.value.isLiveVoiceMode
+        val changed = _uiState.value.selectedVoiceGender != gender
+        _uiState.update { it.copy(selectedVoiceGender = gender, voiceFallbackNotice = null) }
+        if (wasLive && changed) {
+            startLiveCall(activeClassLevel, activeAcademicGroup)
+        }
+    }
+
+    fun setVoiceFallbackNotice(notice: String?) {
+        _uiState.update { it.copy(voiceFallbackNotice = notice) }
     }
 
     fun setSpeechRecognitionAvailable(available: Boolean) {
@@ -141,9 +157,10 @@ class VoiceTeacherViewModel(
 
         liveConnectJob = viewModelScope.launch {
             val lang = _uiState.value.preferredLanguage
+            val gender = _uiState.value.selectedVoiceGender
             engine.setMicMuted(false)
             engine.setSpeakerMuted(_uiState.value.isSpeakerMuted)
-            val result = engine.startSession(classLevel, academicGroup, lang)
+            val result = engine.startSession(classLevel, academicGroup, lang, gender)
             result.onFailure { err ->
                 val friendly = sanitizeErrorForStudent(
                     err,
