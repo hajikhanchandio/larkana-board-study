@@ -97,7 +97,7 @@ class ExampleRobolectricTest {
     @Test
     fun `firebase resources and preview intent debug token initialize cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("1:603768370689:android:faa11618577e89f501b200", context.getString(R.string.google_app_id))
+        assertEquals("1:603768370689:android:0148a13cdee5045b01b200", context.getString(R.string.google_app_id))
         assertNotNull(PlayIntegrityAppCheckProviderFactory.getInstance())
 
         val testIntent = Intent().putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "11111111-1111-1111-1111-111111111111")
@@ -105,7 +105,7 @@ class ExampleRobolectricTest {
 
         val app = FirebaseApp.getInstance()
         assertNotNull(app)
-        assertEquals("1:603768370689:android:faa11618577e89f501b200", app.options.applicationId)
+        assertEquals("1:603768370689:android:0148a13cdee5045b01b200", app.options.applicationId)
         assertEquals("gen-lang-client-0145738062", app.options.projectId)
 
         val prefs = context.getSharedPreferences(

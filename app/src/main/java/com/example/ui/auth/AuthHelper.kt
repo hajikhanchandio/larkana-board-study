@@ -496,7 +496,7 @@ fun onGoogleSignInClicked(
     val firebaseApp: FirebaseApp? = ensureFirebaseInitialized(appContext)
     if (firebaseApp == null) {
         Log.e(AUTH_LOG_TAG, "Step 1 FAILED: FirebaseApp could not be initialized.")
-        onAuthError("Firebase is not initialized on this build. Verify google-services.json matches com.aistudio.larkanastudy.kmpqzx.")
+        onAuthError("Firebase is not initialized on this build. Verify google-services.json matches ${appContext.packageName}.")
         return
     }
     Log.d(

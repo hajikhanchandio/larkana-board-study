@@ -219,8 +219,8 @@ class AuthAndProfilePhotoTest {
         val firebaseApp = ensureFirebaseInitialized(context)
         assertNotNull("FirebaseApp must initialize from google-services config", firebaseApp)
         assertEquals("gen-lang-client-0145738062", firebaseApp?.options?.projectId)
-        assertEquals("1:603768370689:android:faa11618577e89f501b200", firebaseApp?.options?.applicationId)
-        assertEquals("com.aistudio.larkanastudy.kmpqzx", context.packageName)
+        assertEquals("1:603768370689:android:0148a13cdee5045b01b200", firebaseApp?.options?.applicationId)
+        assertEquals("com.marfani.larkanaboardstudy", context.packageName)
 
         val webClientId = context.getString(R.string.default_web_client_id)
         assertEquals(
