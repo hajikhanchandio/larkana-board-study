@@ -226,3 +226,72 @@ fun FeatureIcon3D(
         )
     }
 }
+
+/**
+ * Displays a generated glossy 3D artwork illustration inside a rounded squircle frame
+ * with colored ambient glow, subtle rim highlight, and gentle floating motion.
+ */
+@Composable
+fun FeatureArtwork3D(
+    @androidx.annotation.DrawableRes resId: Int,
+    glowColor: Color,
+    size: Dp = 64.dp,
+    cornerRadius: Dp = 18.dp,
+    enableFloatAnimation: Boolean = true,
+    floatDurationMs: Int = 2600,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val floatOffsetY = if (enableFloatAnimation) {
+        val infiniteTransition = rememberInfiniteTransition(label = "artwork3d_float")
+        val y by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -3.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = floatDurationMs, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "artwork3d_y"
+        )
+        y.dp
+    } else {
+        0.dp
+    }
+
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .offset(y = floatOffsetY)
+            .size(size)
+            .shadow(
+                elevation = 10.dp,
+                shape = shape,
+                ambientColor = glowColor.copy(alpha = 0.45f),
+                spotColor = glowColor.copy(alpha = 0.45f)
+            )
+            .clip(shape)
+            .background(glowColor.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = resId),
+            contentDescription = contentDescription,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Subtle glossy top rim highlight for realistic 3D depth
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val r = cornerRadius.toPx()
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)
+                ),
+                topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                size = Size(this.size.width - 2.dp.toPx(), this.size.height - 2.dp.toPx()),
+                cornerRadius = CornerRadius(r, r),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx())
+            )
+        }
+    }
+}
+

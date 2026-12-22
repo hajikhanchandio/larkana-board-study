@@ -559,8 +559,8 @@ class ExampleUnitTest {
 
     @Test
     fun primaryModelIsFlashLiteAndStatusNeverLeaksModelNames() = runTest {
-        assertEquals(GeminiModels.PRIMARY, "gemini-2.5-flash")
-        assertEquals(GeminiModels.FALLBACK, "gemini-1.5-flash")
+        assertEquals(GeminiModels.PRIMARY, "gemini-4-hydrogen")
+        assertEquals(GeminiModels.FALLBACK, "gemini-3.5-flash-lite")
 
         val observedStatuses = mutableListOf<String>()
         val fakeGateway = object : GeminiModelGateway {

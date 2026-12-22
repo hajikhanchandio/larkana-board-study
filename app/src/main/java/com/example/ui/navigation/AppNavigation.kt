@@ -1,6 +1,11 @@
 package com.example.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,9 +14,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
@@ -48,8 +55,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -534,7 +544,7 @@ private fun LarkanaMainShell(
             unselectedIcon = Icons.Outlined.Home,
             lightAccent = BrandOrange,
             darkAccent = BrandOrangeLight,
-            avatarDrawableRes = null
+            avatarDrawableRes = R.drawable.ic_nav_home_color
         ),
         BottomTabItem(
             route = NavRoutes.SUBJECTS,
@@ -598,73 +608,125 @@ private fun LarkanaMainShell(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (showChromeNav && !useRail) {
-                    NavigationBar {
-                        tabs.forEach { tab ->
-                            val selected = currentRoute.startsWith(tab.basePrefix)
-                            val accent = if (isDarkNav) tab.darkAccent else tab.lightAccent
-                            val containerBg = if (selected) {
-                                accent.copy(alpha = if (isDarkNav) 0.28f else 0.22f)
-                            } else {
-                                accent.copy(alpha = if (isDarkNav) 0.16f else 0.12f)
-                            }
-                            val borderColor = if (selected) accent else accent.copy(alpha = 0.65f)
-                            val labelColor = if (selected) accent else accent.copy(alpha = 0.92f)
-
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopTab(tab.route) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = Color.Transparent,
-                                    selectedIconColor = accent,
-                                    unselectedIconColor = accent,
-                                    selectedTextColor = accent,
-                                    unselectedTextColor = labelColor
-                                ),
-                                icon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(containerBg)
-                                            .border(
-                                                width = if (selected) 2.25.dp else 1.4.dp,
-                                                color = borderColor,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        val drawableId = tab.avatarDrawableRes
-                                        if (drawableId != null) {
-                                            Image(
-                                                painter = painterResource(id = drawableId),
-                                                contentDescription = tab.label,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(if (selected) 30.dp else 28.dp)
-                                                    .clip(CircleShape)
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label,
-                                                tint = accent,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        color = labelColor,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-                                    )
-                                },
-                                modifier = Modifier.testTag("nav_tab_${tab.basePrefix}")
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 4.dp,
+                        shadowElevation = 10.dp
+                    ) {
+                        androidx.compose.foundation.layout.Column {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             )
+                            NavigationBar(
+                                containerColor = Color.Transparent,
+                                tonalElevation = 0.dp
+                            ) {
+                                tabs.forEach { tab ->
+                                    val selected = currentRoute.startsWith(tab.basePrefix)
+                                    val accent = if (isDarkNav) tab.darkAccent else tab.lightAccent
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = if (selected) 1.12f else 0.96f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                        label = "nav_scale_${tab.basePrefix}"
+                                    )
+                                    val iconLift by animateDpAsState(
+                                        targetValue = if (selected) (-2).dp else 0.dp,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                        label = "nav_lift_${tab.basePrefix}"
+                                    )
+                                    val labelColor by animateColorAsState(
+                                        targetValue = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        label = "nav_label_${tab.basePrefix}"
+                                    )
+                                    val pillBg by animateColorAsState(
+                                        targetValue = if (selected) accent.copy(alpha = if (isDarkNav) 0.24f else 0.14f) else Color.Transparent,
+                                        label = "nav_pill_${tab.basePrefix}"
+                                    )
+
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateTopTab(tab.route) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            indicatorColor = Color.Transparent,
+                                            selectedIconColor = accent,
+                                            unselectedIconColor = accent,
+                                            selectedTextColor = accent,
+                                            unselectedTextColor = labelColor
+                                        ),
+                                        icon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .offset(y = iconLift)
+                                                    .scale(iconScale)
+                                                    .size(44.dp)
+                                                    .clip(RoundedCornerShape(15.dp))
+                                                    .background(pillBg)
+                                                    .then(
+                                                        if (selected) {
+                                                            Modifier.shadow(
+                                                                elevation = 6.dp,
+                                                                shape = CircleShape,
+                                                                ambientColor = accent.copy(alpha = 0.45f),
+                                                                spotColor = accent.copy(alpha = 0.45f)
+                                                            )
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                val drawableId = tab.avatarDrawableRes
+                                                if (drawableId != null) {
+                                                    Image(
+                                                        painter = painterResource(id = drawableId),
+                                                        contentDescription = tab.label,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .size(if (selected) 36.dp else 32.dp)
+                                                            .clip(CircleShape)
+                                                            .then(
+                                                                if (selected) {
+                                                                    Modifier.border(
+                                                                        width = 2.dp,
+                                                                        color = accent.copy(alpha = 0.9f),
+                                                                        shape = CircleShape
+                                                                    )
+                                                                } else {
+                                                                    Modifier.alpha(0.9f)
+                                                                }
+                                                            )
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                        contentDescription = tab.label,
+                                                        tint = accent,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                color = labelColor,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("nav_tab_${tab.basePrefix}")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -672,17 +734,28 @@ private fun LarkanaMainShell(
         ) { innerPadding ->
             Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 if (showChromeNav && useRail) {
-                    NavigationRail {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
                         tabs.forEach { tab ->
                             val selected = currentRoute.startsWith(tab.basePrefix)
                             val accent = if (isDarkNav) tab.darkAccent else tab.lightAccent
-                            val containerBg = if (selected) {
-                                accent.copy(alpha = if (isDarkNav) 0.28f else 0.22f)
-                            } else {
-                                accent.copy(alpha = if (isDarkNav) 0.16f else 0.12f)
-                            }
-                            val borderColor = if (selected) accent else accent.copy(alpha = 0.65f)
-                            val labelColor = if (selected) accent else accent.copy(alpha = 0.92f)
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected) 1.1f else 0.96f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "rail_scale_${tab.basePrefix}"
+                            )
+                            val labelColor by animateColorAsState(
+                                targetValue = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                label = "rail_label_${tab.basePrefix}"
+                            )
+                            val pillBg by animateColorAsState(
+                                targetValue = if (selected) accent.copy(alpha = if (isDarkNav) 0.24f else 0.14f) else Color.Transparent,
+                                label = "rail_pill_${tab.basePrefix}"
+                            )
 
                             NavigationRailItem(
                                 selected = selected,
@@ -697,14 +770,10 @@ private fun LarkanaMainShell(
                                 icon = {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(containerBg)
-                                            .border(
-                                                width = if (selected) 2.25.dp else 1.4.dp,
-                                                color = borderColor,
-                                                shape = CircleShape
-                                            ),
+                                            .scale(iconScale)
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(pillBg),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         val drawableId = tab.avatarDrawableRes
@@ -714,15 +783,26 @@ private fun LarkanaMainShell(
                                                 contentDescription = tab.label,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
-                                                    .size(if (selected) 30.dp else 28.dp)
+                                                    .size(if (selected) 36.dp else 32.dp)
                                                     .clip(CircleShape)
+                                                    .then(
+                                                        if (selected) {
+                                                            Modifier.border(
+                                                                width = 2.dp,
+                                                                color = accent.copy(alpha = 0.9f),
+                                                                shape = CircleShape
+                                                            )
+                                                        } else {
+                                                            Modifier.alpha(0.9f)
+                                                        }
+                                                    )
                                             )
                                         } else {
                                             Icon(
                                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                                 contentDescription = tab.label,
                                                 tint = accent,
-                                                modifier = Modifier.size(20.dp)
+                                                modifier = Modifier.size(24.dp)
                                             )
                                         }
                                     }
@@ -731,10 +811,10 @@ private fun LarkanaMainShell(
                                     Text(
                                         text = tab.label,
                                         color = labelColor,
-                                        fontSize = 11.sp,
+                                        fontSize = 11.5.sp,
                                         maxLines = 1,
                                         softWrap = false,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
                                     )
                                 },
                                 modifier = Modifier.testTag("rail_tab_${tab.basePrefix}")
@@ -1021,6 +1101,11 @@ private fun LarkanaMainShell(
                                     preferencesRepo.setPreferredVoiceGender(gender)
                                 }
                             },
+                            onSelectLanguage = { lang ->
+                                scope.launch {
+                                    preferencesRepo.setPreferredLanguage(lang)
+                                }
+                            },
                             onBack = { navController.popBackStack() }
                         )
                     }
@@ -1075,6 +1160,9 @@ private fun LarkanaMainShell(
                             studyTools = effectiveStudyTools,
                             onSaveLocalTextbookPdf = { bookId, path ->
                                 preferencesRepo.saveTextbookLocalPdfPath(bookId, path)
+                            },
+                            onDeleteLocalTextbookPdf = { bookId ->
+                                preferencesRepo.clearTextbookLocalPdfPath(bookId)
                             },
                             onAskAiTutor = { prompt -> navController.navigate(NavRoutes.aiTutor(prompt)) },
                             onNotify = { msg ->
@@ -1133,7 +1221,7 @@ private fun LarkanaMainShell(
                         StudyProgressScreen(
                             profileState = profileState,
                             attemptsState = attemptsState,
-                            studyTools = studyTools,
+                            studyTools = effectiveStudyTools,
                             isSignedIn = isSignedIn,
                             onOpenProfile = { navigateTopTab(NavRoutes.PROFILE) },
                             onOpenSubjectNotes = { subjId, chapId -> navController.navigate(NavRoutes.notes(subjId, chapId)) },

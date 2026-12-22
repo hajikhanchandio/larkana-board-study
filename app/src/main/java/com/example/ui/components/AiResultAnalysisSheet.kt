@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.UploadFile
@@ -52,6 +53,8 @@ fun AiResultAnalysisDialog(
     studentName: String,
     studentPhotoUrl: String?,
     onUploadFallback: () -> Unit,
+    onDownloadPdf: (() -> Unit)? = null,
+    isDownloadingPdf: Boolean = false,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -283,6 +286,58 @@ fun AiResultAnalysisDialog(
                                 }
                             }
 
+                            if (result.detectedSubjects.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "Extracted Subject Marks",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        result.detectedSubjects.take(10).forEach { row ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = row.subjectName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    modifier = Modifier.weight(1f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val scoreLabel = buildString {
+                                                    if (row.obtainedMarks != null) {
+                                                        append(BoardResultTextExtractor.formatMarks(row.obtainedMarks))
+                                                    }
+                                                    if (row.maxMarks != null) {
+                                                        append(" / ")
+                                                        append(BoardResultTextExtractor.formatMarks(row.maxMarks))
+                                                    }
+                                                    if (!row.statusOrGrade.isNullOrBlank()) {
+                                                        if (isNotEmpty()) append(" • ")
+                                                        append(row.statusOrGrade)
+                                                    }
+                                                }
+                                                Text(
+                                                    text = scoreLabel,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // Explanation
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
@@ -374,7 +429,7 @@ fun AiResultAnalysisDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = onUploadFallback,
@@ -389,13 +444,32 @@ fun AiResultAnalysisDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Upload PDF/Image", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Upload File", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Button(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Done")
+                    if (onDownloadPdf != null && result != null && !result.extractionFailed && !isLoading) {
+                        Button(
+                            onClick = onDownloadPdf,
+                            enabled = !isDownloadingPdf,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("ai_result_download_pdf_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isDownloadingPdf) "Saving..." else "Save PDF", maxLines = 1)
+                        }
+                    } else {
+                        Button(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Done")
+                        }
                     }
                 }
             }

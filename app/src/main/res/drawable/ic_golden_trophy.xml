@@ -1,0 +1,60 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Left trophy handle (deep gold) -->
+    <path
+        android:fillColor="#D97706"
+        android:pathData="M18,17H13C9.7,17 7,19.7 7,23V24.5C7,29.5 11.1,33.5 16.5,33.5H19.5V29.8H16.8C13.4,29.8 10.8,27.3 10.8,24.2V23C10.8,21.7 11.8,20.8 13,20.8H18Z" />
+    <!-- Right trophy handle (bright gold) -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M46,17H51C54.3,17 57,19.7 57,23V24.5C57,29.5 52.9,33.5 47.5,33.5H44.5V29.8H47.2C50.6,29.8 53.2,27.3 53.2,24.2V23C53.2,21.7 52.2,20.8 51,20.8H46Z" />
+    <!-- Outer pedestal shadow -->
+    <path
+        android:fillColor="#92400E"
+        android:pathData="M21,50H43C44.7,50 46,51.3 46,53V55C46,55.8 45.3,56.5 44.5,56.5H19.5C18.7,56.5 18,55.8 18,55V53C18,51.3 19.3,50 21,50Z" />
+    <!-- Upper pedestal gold trim -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M23.5,46H40.5C41.9,46 43,47.1 43,48.5V50.5H21V48.5C21,47.1 22.1,46 23.5,46Z" />
+    <!-- Trophy stem -->
+    <path
+        android:fillColor="#D97706"
+        android:pathData="M28.5,38H35.5L37,46.5H27Z" />
+    <!-- Stem collar highlight -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M26.5,40.5H37.5C38.3,40.5 39,41.2 39,42C39,42.8 38.3,43.5 37.5,43.5H26.5C25.7,43.5 25,42.8 25,42C25,41.2 25.7,40.5 26.5,40.5Z" />
+    <!-- Main trophy cup body (rich gold) -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M16.5,11H47.5C48.6,11 49.5,11.9 49.5,13V21.5C49.5,31.4 41.7,39.5 32,39.5C22.3,39.5 14.5,31.4 14.5,21.5V13C14.5,11.9 15.4,11 16.5,11Z" />
+    <!-- Bright metallic left half sheen -->
+    <path
+        android:fillColor="#FCD34D"
+        android:pathData="M16.5,11H32V39.5C22.3,39.5 14.5,31.4 14.5,21.5V13C14.5,11.9 15.4,11 16.5,11Z" />
+    <!-- Specular curved highlight strip -->
+    <path
+        android:fillColor="#FEF9C3"
+        android:fillAlpha="0.82"
+        android:pathData="M19.2,14.5H23.5V22C23.5,26.8 25.2,31.2 28.1,34.4C22.7,32.5 19.2,27.5 19.2,21.5Z" />
+    <!-- Right cup depth shadow -->
+    <path
+        android:fillColor="#B45309"
+        android:fillAlpha="0.32"
+        android:pathData="M43.5,11H47.5C48.6,11 49.5,11.9 49.5,13V21.5C49.5,31.4 41.7,39.5 32,39.5C38.6,37.8 43.5,30.5 43.5,21.5Z" />
+    <!-- Cup rim lip -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M15,9.5H49C50.1,9.5 51,10.4 51,11.5C51,12.6 50.1,13.5 49,13.5H15C13.9,13.5 13,12.6 13,11.5C13,10.4 13.9,9.5 15,9.5Z" />
+    <!-- Center embossed white-gold star -->
+    <path
+        android:fillColor="#FFFBEB"
+        android:pathData="M32,18.2L34.3,23L39.6,23.6L35.7,27.2L36.7,32.4L32,29.8L27.3,32.4L28.3,27.2L24.4,23.6L29.7,23Z" />
+    <!-- Top sparkle accent -->
+    <path
+        android:fillColor="#FEF08A"
+        android:pathData="M51.5,5.5L52.6,8.4L55.5,9.5L52.6,10.6L51.5,13.5L50.4,10.6L47.5,9.5L50.4,8.4Z" />
+</vector>

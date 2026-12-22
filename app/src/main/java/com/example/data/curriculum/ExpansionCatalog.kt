@@ -18,46 +18,40 @@ import com.example.data.model.TextbookResource
 object ExpansionCatalog {
 
     val stbbTextbooks: List<TextbookResource> by lazy {
-        CurriculumCatalog.allSubjects.flatMap { subject ->
-            val mediums = when {
-                subject.name.contains("Urdu", ignoreCase = true) -> listOf(TextbookMedium.URDU)
-                subject.name.contains("Sindhi", ignoreCase = true) -> listOf(TextbookMedium.SINDHI)
-                subject.name.contains("English", ignoreCase = true) -> listOf(TextbookMedium.ENGLISH)
-                subject.name.contains("Islamiat", ignoreCase = true) ||
-                    subject.name.contains("Pakistan Studies", ignoreCase = true) ->
-                    listOf(TextbookMedium.ENGLISH, TextbookMedium.URDU, TextbookMedium.SINDHI)
-                else -> listOf(TextbookMedium.ENGLISH, TextbookMedium.URDU)
-            }
-            mediums.map { medium ->
-                TextbookResource(
-                    id = "tb_${subject.id}_${medium.name.lowercase()}",
-                    subjectId = subject.id,
-                    title = subject.name,
-                    textbookCode = subject.textbookCode,
-                    classLevel = subject.classLevel,
-                    applicableGroups = subject.applicableGroups,
-                    medium = medium,
-                    chaptersCount = subject.chapters.size,
-                    officialPortalUrl = OfficialSourceUrls.STBB_EBOOKS_PORTAL,
-                    sourceAttribution = "STBB Official eBooks Portal (portal.stbb.edu.pk)"
-                )
-            }
-        }
+        StbbOfficialCatalog.allVerifiedBooks
     }
+
+    fun textbookSubjectsFor(classLevel: ClassLevel, books: List<TextbookResource> = stbbTextbooks): List<String> =
+        books
+            .filter { it.classLevel == classLevel }
+            .map { it.subjectName.ifBlank { it.title } }
+            .distinct()
+            .sorted()
 
     fun textbooksFor(
         classLevel: ClassLevel,
         medium: TextbookMedium? = null,
-        query: String = ""
+        query: String = "",
+        subjectTitle: String? = null,
+        sourceBooks: List<TextbookResource> = stbbTextbooks
     ): List<TextbookResource> {
         val q = query.trim().lowercase()
-        return stbbTextbooks.filter { book ->
-            book.classLevel == classLevel &&
-                (medium == null || book.medium == medium) &&
-                (q.isBlank() ||
-                    book.title.lowercase().contains(q) ||
-                    book.textbookCode.lowercase().contains(q))
-        }
+        return sourceBooks
+            .filter { book ->
+                val canonical = book.subjectName.ifBlank { book.title }
+                book.classLevel == classLevel &&
+                    (medium == null || book.medium == medium) &&
+                    (subjectTitle.isNullOrBlank() ||
+                        canonical.equals(subjectTitle, ignoreCase = true) ||
+                        book.title.equals(subjectTitle, ignoreCase = true)) &&
+                    (q.isBlank() ||
+                        book.title.lowercase().contains(q) ||
+                        canonical.lowercase().contains(q) ||
+                        book.medium.label.lowercase().contains(q) ||
+                        book.textbookCode.lowercase().contains(q) ||
+                        book.stbbBookId?.toString()?.contains(q) == true)
+            }
+            .distinctBy { it.stbbBookId ?: it.id }
     }
 
     val freeCourses: List<LearningCourse> by lazy {
@@ -212,7 +206,7 @@ object ExpansionCatalog {
         studyTools: StudyToolsSnapshot
     ): List<AchievementBadge> {
         val mcqsSolved = (profile?.totalMcqsSolved ?: 0L).toInt()
-        val testsTaken = (profile?.totalTestsTaken ?: attempts.size.toLong()).toInt()
+        val testsTaken = maxOf(profile?.totalTestsTaken ?: 0L, attempts.size.toLong()).toInt()
         val chaptersDone = studyTools.completedChapterIds.size
         val englishSessions = studyTools.englishLessons.size
         val analysesCount = studyTools.savedAnalyses.size

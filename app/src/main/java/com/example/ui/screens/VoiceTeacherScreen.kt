@@ -104,7 +104,8 @@ fun VoiceTeacherScreen(
     studyTools: StudyToolsSnapshot,
     voiceViewModel: VoiceTeacherViewModel,
     onBack: () -> Unit,
-    onSelectVoiceGender: ((VoiceGender) -> Unit)? = null
+    onSelectVoiceGender: ((VoiceGender) -> Unit)? = null,
+    onSelectLanguage: ((PreferredLanguage) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uiState by voiceViewModel.uiState.collectAsStateWithLifecycle()
@@ -152,6 +153,9 @@ fun VoiceTeacherScreen(
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
+                voiceViewModel.onTtsFinished()
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
                 voiceViewModel.onTtsFinished()
             }
         })
@@ -250,7 +254,14 @@ fun VoiceTeacherScreen(
             voiceViewModel.startLiveCall(
                 classLevel = classLevel,
                 academicGroup = group,
-                onFallbackToPushToTalk = null
+                onFallbackToPushToTalk = {
+                    voiceViewModel.setVoiceFallbackNotice(
+                        "Live audio call isn't available right now — switched to turn-based ${uiState.preferredLanguage.label} voice mode (${uiState.selectedVoiceGender.label} voice)."
+                    )
+                    if (isRecognizerAvailable && micPermissionGranted) {
+                        startFallbackSpeechCapture()
+                    }
+                }
             )
         } else {
             voiceViewModel.startCall()
@@ -271,8 +282,16 @@ fun VoiceTeacherScreen(
 
     LaunchedEffect(uiState.pendingSpokenReply, uiState.isSpeakerMuted, ttsReady) {
         val textToSpeak = uiState.pendingSpokenReply ?: return@LaunchedEffect
+        if (uiState.isSpeakerMuted) {
+            voiceViewModel.onSpokenReplyConsumed()
+            voiceViewModel.onTtsFinished()
+            return@LaunchedEffect
+        }
+        // Wait until TextToSpeech finishes initializing instead of dropping the spoken reply silently
+        if (!ttsReady) return@LaunchedEffect
         voiceViewModel.onSpokenReplyConsumed()
-        if (uiState.isSpeakerMuted || !ttsReady) {
+        val cleanText = stripMarkdownForSpeech(textToSpeak)
+        if (cleanText.isBlank()) {
             voiceViewModel.onTtsFinished()
             return@LaunchedEffect
         }
@@ -295,14 +314,19 @@ fun VoiceTeacherScreen(
             runCatching { tts.voice = selectedVoice }
         } else {
             val locale = Locale.forLanguageTag(outcome.fallbackLocaleTag)
-            val langResult = tts.setLanguage(locale)
+            val langResult = runCatching { tts.setLanguage(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
             if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.language = Locale.US
+                runCatching { tts.language = Locale.US }
             }
         }
         runCatching { tts.setPitch(outcome.pitchAdjustment) }
         voiceViewModel.setVoiceFallbackNotice(outcome.notice)
-        tts.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        val speakStatus = runCatching {
+            tts.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (speakStatus == TextToSpeech.ERROR) {
+            voiceViewModel.onTtsFinished()
+        }
     }
 
     val listState = rememberLazyListState()
@@ -397,7 +421,10 @@ fun VoiceTeacherScreen(
                     items(PreferredLanguage.entries, key = { it.code }) { lang ->
                         FilterChip(
                             selected = uiState.preferredLanguage == lang,
-                            onClick = { voiceViewModel.setLanguage(lang) },
+                            onClick = {
+                                voiceViewModel.setLanguage(lang)
+                                onSelectLanguage?.invoke(lang)
+                            },
                             label = { Text(lang.label) },
                             modifier = Modifier.testTag("voice_lang_${lang.code}")
                         )

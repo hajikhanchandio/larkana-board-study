@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -122,6 +123,8 @@ class FirebaseLiveVoiceEngine(
 
     private var previousAudioMode: Int? = null
     private var previousSpeakerphoneOn: Boolean? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private val audioTrackLock = Any()
 
     @SuppressLint("MissingPermission")
     override suspend fun startSession(
@@ -169,13 +172,24 @@ class FirebaseLiveVoiceEngine(
             }
 
             val recorderBufferBytes = maxOf(minRecBuf * 2, INPUT_FRAME_BYTES * 4)
-            val recorder = AudioRecord(
+            var recorder = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 INPUT_SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 recorderBufferBytes
             )
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                runCatching { recorder.release() }
+                // Fallback to standard MIC source for devices/emulators that reject VOICE_COMMUNICATION
+                recorder = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    INPUT_SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    recorderBufferBytes
+                )
+            }
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                 runCatching { recorder.release() }
                 runCatching { session.close() }
@@ -225,13 +239,18 @@ class FirebaseLiveVoiceEngine(
 
             _events.tryEmit(LiveVoiceEvent.Connected)
 
-            // Trigger a natural opening spoken greeting right away
+            // Trigger a natural opening spoken greeting matching the student's selected language
+            val greetingPrompt = when (preferredLanguage) {
+                PreferredLanguage.URDU ->
+                    "Assalam-o-Alaikum! Greet the student warmly in one short natural Urdu sentence and ask how you can help them study today."
+                PreferredLanguage.ROMAN_URDU ->
+                    "Assalam-o-Alaikum! Greet the student warmly in one short friendly Roman Urdu sentence and invite their question."
+                PreferredLanguage.ENGLISH ->
+                    "Hello! Greet the student warmly in one short natural English sentence and invite their question."
+            }
             engineScope.launch {
                 runCatching {
-                    session.send(
-                        "Assalam-o-Alaikum! Greet the student warmly in one short natural sentence and invite their question.",
-                        turnComplete = true
-                    )
+                    session.send(greetingPrompt, turnComplete = true)
                 }
             }
 
@@ -407,16 +426,24 @@ class FirebaseLiveVoiceEngine(
     private fun maybeUpdateOutputSampleRate(mimeType: String, pcmChannel: Channel<ByteArray>) {
         val rate = SAMPLE_RATE_REGEX.find(mimeType)?.groupValues?.getOrNull(1)?.toIntOrNull()
         if (rate != null && rate in 8000..48000 && rate != currentOutputSampleRate) {
-            currentOutputSampleRate = rate
-            playbackJob?.cancel()
-            runCatching {
-                audioTrack?.pause()
-                audioTrack?.flush()
-                audioTrack?.release()
+            synchronized(audioTrackLock) {
+                if (rate == currentOutputSampleRate) return
+                val newTrack = runCatching { createOutputAudioTrack(rate) }.getOrNull()
+                if (newTrack == null || newTrack.state != AudioTrack.STATE_INITIALIZED) {
+                    runCatching { newTrack?.release() }
+                    Log.w(TAG, "Ignoring unsupported output sample rate $rate Hz; keeping $currentOutputSampleRate Hz")
+                    return
+                }
+                currentOutputSampleRate = rate
+                playbackJob?.cancel()
+                runCatching {
+                    audioTrack?.pause()
+                    audioTrack?.flush()
+                    audioTrack?.release()
+                }
+                audioTrack = newTrack
+                startPlaybackLoop(newTrack, pcmChannel)
             }
-            val newTrack = createOutputAudioTrack(rate)
-            audioTrack = newTrack
-            startPlaybackLoop(newTrack, pcmChannel)
         }
     }
 
@@ -526,6 +553,29 @@ class FirebaseLiveVoiceEngine(
     private fun configureCallAudioRouting() {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener { change ->
+                        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                            flushAudioTrackImmediately(playbackChannel)
+                        }
+                    }
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                am.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_VOICE_CALL,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                )
+            }
             if (previousAudioMode == null) previousAudioMode = am.mode
             if (previousSpeakerphoneOn == null) previousSpeakerphoneOn = am.isSpeakerphoneOn
             am.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -550,6 +600,12 @@ class FirebaseLiveVoiceEngine(
             }
             previousSpeakerphoneOn?.let { am.isSpeakerphoneOn = it }
             previousAudioMode?.let { am.mode = it }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                am.abandonAudioFocus(null)
+            }
         }
         previousAudioMode = null
         previousSpeakerphoneOn = null

@@ -22,10 +22,10 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 object GeminiModels {
-    const val PRIMARY = "gemini-2.5-flash"
-    const val FALLBACK = "gemini-1.5-flash"
-    const val LIVE_PRIMARY = "gemini-2.5-flash"
-    const val LIVE_FALLBACK = "gemini-1.5-flash"
+    const val PRIMARY = "gemini-4-hydrogen"
+    const val FALLBACK = "gemini-3.5-flash-lite"
+    const val LIVE_PRIMARY = "gemini-4-live"
+    const val LIVE_FALLBACK = "gemini-3.8-live"
 
     val supportedModels: List<String> = listOf(PRIMARY, FALLBACK)
     val supportedLiveModels: List<String> = listOf(LIVE_PRIMARY, LIVE_FALLBACK)

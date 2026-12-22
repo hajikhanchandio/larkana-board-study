@@ -89,7 +89,12 @@ data class TextbookResource(
     val medium: TextbookMedium,
     val chaptersCount: Int,
     val officialPortalUrl: String = OfficialSourceUrls.STBB_EBOOKS_PORTAL,
-    val sourceAttribution: String = "Sindh Textbook Board (Official Portal)"
+    val sourceAttribution: String = "Sindh Textbook Board (Official Portal)",
+    val stbbBookId: Int? = null,
+    val subjectName: String = "",
+    val coverUrl: String? = null,
+    val isPdfAvailable: Boolean = true,
+    val availabilityNote: String = ""
 )
 
 enum class PaperSourceType(val badgeLabel: String) {
@@ -151,6 +156,13 @@ data class ClassHistoryEntry(
     val confirmedByStudent: Boolean = true
 )
 
+data class ExtractedSubjectLine(
+    val subjectName: String,
+    val obtainedMarks: Double? = null,
+    val maxMarks: Double? = null,
+    val statusOrGrade: String? = null
+)
+
 data class AiResultAnalysisOutput(
     val extractedText: String,
     val studentName: String,
@@ -163,6 +175,7 @@ data class AiResultAnalysisOutput(
     val verifiedPercentage: Double? = null,
     val detectedGrade: String? = null,
     val detectedStatus: String? = null,
+    val detectedSubjects: List<ExtractedSubjectLine> = emptyList(),
     val explanation: String = "",
     val strengths: List<String> = emptyList(),
     val areasToImprove: List<String> = emptyList(),

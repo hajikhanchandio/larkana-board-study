@@ -320,4 +320,52 @@ class UpgradeFeaturesTest {
         composeRule.onNodeWithTag("celebration_view_certificate_button").performClick()
         assertTrue(viewCertClicked)
     }
+
+    @Test
+    fun `board result extractor extracts subject table rows accurately without fabricating missing data`() {
+        val raw = """
+            BISE Larkana Annual 2025
+            Roll No: 778899
+            Physics | 72 | 85 | Pass
+            Chemistry | 85 | 68 | Pass
+            English | 79
+            Total Marks | 219 / 270
+            Status | PASS
+        """.trimIndent()
+        val parsed = BoardResultTextExtractor.parseVerifiedFields(raw, "Areeba")
+        assertFalse(parsed.extractionFailed)
+        assertEquals(3, parsed.detectedSubjects.size)
+
+        val physics = parsed.detectedSubjects.first { it.subjectName == "Physics" }
+        assertEquals(72.0, physics.obtainedMarks ?: -1.0, 0.01)
+        assertEquals(85.0, physics.maxMarks ?: -1.0, 0.01)
+        assertEquals("Pass", physics.statusOrGrade)
+
+        val chem = parsed.detectedSubjects.first { it.subjectName == "Chemistry" }
+        assertEquals(68.0, chem.obtainedMarks ?: -1.0, 0.01)
+        assertEquals(85.0, chem.maxMarks ?: -1.0, 0.01)
+
+        val english = parsed.detectedSubjects.first { it.subjectName == "English" }
+        assertEquals(79.0, english.obtainedMarks ?: -1.0, 0.01)
+        assertNull(english.maxMarks)
+    }
+
+    @Test
+    fun `stbb textbook library supports subject filtering and gemini models use active IDs`() {
+        val subjects9 = ExpansionCatalog.textbookSubjectsFor(ClassLevel.CLASS_9)
+        assertTrue(subjects9.isNotEmpty())
+        val firstSubject = subjects9.first()
+        val filtered = ExpansionCatalog.textbooksFor(
+            classLevel = ClassLevel.CLASS_9,
+            subjectTitle = firstSubject
+        )
+        assertTrue(filtered.isNotEmpty())
+        assertTrue(filtered.all { it.subjectName.equals(firstSubject, ignoreCase = true) })
+
+        assertEquals("gemini-4-hydrogen", com.example.data.firebase.GeminiModels.PRIMARY)
+        assertEquals("gemini-3.5-flash-lite", com.example.data.firebase.GeminiModels.FALLBACK)
+        assertEquals("gemini-4-live", com.example.data.firebase.GeminiModels.LIVE_PRIMARY)
+        assertEquals("gemini-3.8-live", com.example.data.firebase.GeminiModels.LIVE_FALLBACK)
+    }
 }
+

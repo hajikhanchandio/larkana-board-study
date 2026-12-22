@@ -364,6 +364,9 @@ class GeminiTutorRepository(
             )
         )
 
+        private fun thinkingLevelForModel(modelName: String): ThinkingLevel =
+            if (modelName == GeminiModels.FALLBACK) ThinkingLevel.MINIMAL else ThinkingLevel.LOW
+
         fun warmUpPrimaryModel() {
             getTutorModel(GeminiModels.PRIMARY)
         }
@@ -377,7 +380,7 @@ class GeminiTutorRepository(
                         temperature = 0.45f
                         maxOutputTokens = 4096
                         thinkingConfig = thinkingConfig {
-                            thinkingLevel = ThinkingLevel.MINIMAL
+                            thinkingLevel = thinkingLevelForModel(modelName)
                         }
                     },
                     systemInstruction = tutorSystemPrompt,
@@ -395,7 +398,7 @@ class GeminiTutorRepository(
                         temperature = 0.5f
                         maxOutputTokens = 1024
                         thinkingConfig = thinkingConfig {
-                            thinkingLevel = ThinkingLevel.MINIMAL
+                            thinkingLevel = thinkingLevelForModel(modelName)
                         }
                     },
                     systemInstruction = voiceTeacherSystemPrompt,
@@ -415,7 +418,7 @@ class GeminiTutorRepository(
                         temperature = 0.55f
                         maxOutputTokens = 8192
                         thinkingConfig = thinkingConfig {
-                            thinkingLevel = ThinkingLevel.MINIMAL
+                            thinkingLevel = thinkingLevelForModel(modelName)
                         }
                     },
                     requestOptions = longRequestOptions
@@ -434,7 +437,7 @@ class GeminiTutorRepository(
                         temperature = 0.5f
                         maxOutputTokens = 2048
                         thinkingConfig = thinkingConfig {
-                            thinkingLevel = ThinkingLevel.MINIMAL
+                            thinkingLevel = thinkingLevelForModel(modelName)
                         }
                     },
                     requestOptions = longRequestOptions
@@ -451,7 +454,7 @@ class GeminiTutorRepository(
                         temperature = 0.2f
                         maxOutputTokens = 256
                         thinkingConfig = thinkingConfig {
-                            thinkingLevel = ThinkingLevel.MINIMAL
+                            thinkingLevel = thinkingLevelForModel(modelName)
                         }
                     },
                     requestOptions = longRequestOptions
@@ -466,15 +469,11 @@ class GeminiTutorRepository(
                     modelName = modelName,
                     generationConfig = generationConfig {
                         temperature = 0.2f
-                        maxOutputTokens = 1024
+                        maxOutputTokens = 2048
                         responseMimeType = "application/json"
                         responseSchema = resultAnalysisSchema
                         thinkingConfig = thinkingConfig {
-                            thinkingLevel = if (modelName == GeminiModels.PRIMARY) {
-                                ThinkingLevel.LOW
-                            } else {
-                                ThinkingLevel.MINIMAL
-                            }
+                            thinkingLevel = thinkingLevelForModel(modelName)
                         }
                     },
                     requestOptions = longRequestOptions

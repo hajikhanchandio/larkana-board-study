@@ -1,7 +1,16 @@
 package com.example.ui.screens
 
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -50,10 +60,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.curriculum.CurriculumCatalog
+import com.example.data.curriculum.ExpansionCatalog
 import com.example.data.curriculum.RecommendedTopicItem
 import com.example.data.model.AcademicGroup
 import com.example.data.model.ClassLevel
@@ -73,6 +86,7 @@ import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.SubjectInfo
 import com.example.data.model.UiState
 import com.example.ui.components.AnimatedAccuracyRing
+import com.example.ui.components.FeatureArtwork3D
 import com.example.ui.components.FeatureIcon3D
 import com.example.ui.components.FeatureIconPalette
 import com.example.ui.components.LoadingStateBox
@@ -413,34 +427,96 @@ fun HomeDashboardScreen(
                         }
                     }
 
-                    // Study Hub Bento Grid (distinct vibrant 3D icons)
+                    // Featured First Section: Start Learning (realistic 3D illustrated icons)
                     item {
-                        Text(
-                            text = "Study Hub",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Start Learning",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "AI tools, official STBB textbooks & board results",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            // Primary Hero Feature Card: AI Tutor
+                            FeaturedHeroToolCard(
+                                title = "AI Tutor",
+                                subtitle = "Ask any STBB chapter question in Urdu or English",
+                                badge = "24/7 Study Help",
+                                artworkRes = R.drawable.img_3d_ai_tutor,
+                                accentColor = Color(0xFF2563EB),
+                                onClick = onOpenAiTutor,
+                                modifier = Modifier.fillMaxWidth().testTag("home_tile_ai_tutor")
+                            )
+
+                            // 2x2 Featured 3D Artwork Grid
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                DashboardBentoTile(
-                                    title = "AI Tutor",
-                                    subtitle = "Ask AI Tutor",
-                                    icon = Icons.Filled.School,
-                                    palette = FeatureIconPalette.SAPPHIRE,
-                                    onClick = onOpenAiTutor,
-                                    modifier = Modifier.weight(1f).testTag("home_tile_ai_tutor")
+                                FeaturedArtworkTile(
+                                    title = "Talk to AI Teacher",
+                                    subtitle = "Live Urdu & English",
+                                    artworkRes = R.drawable.img_3d_voice_teacher,
+                                    accentColor = Color(0xFFE11D48),
+                                    floatDurationMs = 2500,
+                                    onClick = onOpenVoiceTeacher,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_voice_teacher")
                                 )
-                                DashboardBentoTile(
+                                FeaturedArtworkTile(
+                                    title = "STBB Textbooks",
+                                    subtitle = "Classes 9–12 PDFs",
+                                    artworkRes = R.drawable.img_3d_stbb_books,
+                                    accentColor = Color(0xFF059669),
+                                    floatDurationMs = 2900,
+                                    onClick = onOpenTextbookLibrary,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_textbooks")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                FeaturedArtworkTile(
+                                    title = "Board Results",
+                                    subtitle = "Search & Save PDF",
+                                    artworkRes = R.drawable.img_3d_board_results,
+                                    accentColor = Color(0xFFD97706),
+                                    floatDurationMs = 2700,
+                                    onClick = onOpenBoardResults,
+                                    modifier = Modifier.weight(1f).testTag("home_tile_board_results")
+                                )
+                                FeaturedArtworkTile(
                                     title = "MCQ Practice",
                                     subtitle = "STBB & AI Quiz",
-                                    icon = Icons.Filled.Quiz,
-                                    palette = FeatureIconPalette.EMERALD,
+                                    artworkRes = R.drawable.img_3d_mcq_quiz,
+                                    accentColor = Color(0xFF7C3AED),
+                                    floatDurationMs = 3100,
                                     onClick = { onOpenMcqPractice(null) },
                                     modifier = Modifier.weight(1f).testTag("home_tile_mcq")
+                                )
+                            }
+                        }
+                    }
+
+                    // Secondary Section: More Study Tools
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "More Study Tools",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "Practice tests, analytics, courses & achievements",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Row(
@@ -490,33 +566,12 @@ fun HomeDashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 DashboardBentoTile(
-                                    title = "Talk to AI Teacher",
-                                    subtitle = "Live Voice Call",
-                                    icon = Icons.Filled.Call,
-                                    palette = FeatureIconPalette.ROSE,
-                                    onClick = onOpenVoiceTeacher,
-                                    modifier = Modifier.weight(1f).testTag("home_tile_voice_teacher")
-                                )
-                                DashboardBentoTile(
                                     title = "Learn English",
                                     subtitle = "Speak & Improve",
                                     icon = Icons.Filled.RecordVoiceOver,
                                     palette = FeatureIconPalette.INDIGO,
                                     onClick = onOpenEnglishTeacher,
                                     modifier = Modifier.weight(1f).testTag("home_tile_english_teacher")
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                DashboardBentoTile(
-                                    title = "Board Results",
-                                    subtitle = "BISE Larkana",
-                                    icon = Icons.Filled.FactCheck,
-                                    palette = FeatureIconPalette.GOLD,
-                                    onClick = onOpenBoardResults,
-                                    modifier = Modifier.weight(1f).testTag("home_tile_board_results")
                                 )
                                 DashboardBentoTile(
                                     title = "Subjects & Notes",
@@ -540,19 +595,6 @@ fun HomeDashboardScreen(
                                     modifier = Modifier.weight(1f).testTag("home_tile_result_analysis")
                                 )
                                 DashboardBentoTile(
-                                    title = "STBB Textbooks",
-                                    subtitle = "Classes 9–12 PDFs",
-                                    icon = Icons.Filled.LibraryBooks,
-                                    palette = FeatureIconPalette.LIME,
-                                    onClick = onOpenTextbookLibrary,
-                                    modifier = Modifier.weight(1f).testTag("home_tile_textbooks")
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                DashboardBentoTile(
                                     title = "Free Courses",
                                     subtitle = "AI & STBB Tracks",
                                     icon = Icons.Filled.WorkspacePremium,
@@ -560,17 +602,110 @@ fun HomeDashboardScreen(
                                     onClick = onOpenFreeCourses,
                                     modifier = Modifier.weight(1f).testTag("home_tile_courses")
                                 )
-                                DashboardBentoTile(
-                                    title = "Badges & Certs",
-                                    subtitle = "Milestones & PDF",
-                                    icon = Icons.Filled.EmojiEvents,
-                                    palette = FeatureIconPalette.GOLD,
-                                    onClick = onOpenAchievements,
-                                    modifier = Modifier.weight(1f).testTag("home_tile_achievements")
-                                )
+                            }
+                            val badgeList = remember(profile, attempts, studyTools) {
+                                ExpansionCatalog.evaluateBadges(profile, attempts, studyTools)
+                            }
+                            val unlockedBadges = badgeList.count { it.unlocked }
+                            val certCount = studyTools.issuedCertificates.size
+                            val trophyGlow = rememberInfiniteTransition(label = "trophy_glow")
+                            val glowAlpha by trophyGlow.animateFloat(
+                                initialValue = 0.28f,
+                                targetValue = 0.62f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "trophy_alpha"
+                            )
+
+                            StudyCard3D(
+                                onClick = onOpenAchievements,
+                                containerColor = Color(0xFF0F172A),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(
+                                        width = 1.25.dp,
+                                        color = Color(0xFFFBBF24).copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                                    .testTag("home_tile_achievements")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color(0xFF0F172A),
+                                                    Color(0xFF1E293B),
+                                                    Color(0xFF172554)
+                                                )
+                                            )
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .shadow(
+                                                elevation = 12.dp,
+                                                shape = RoundedCornerShape(16.dp),
+                                                ambientColor = Color(0xFFFBBF24).copy(alpha = glowAlpha),
+                                                spotColor = Color(0xFFF59E0B).copy(alpha = glowAlpha)
+                                            )
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color(0xFF1E293B))
+                                            .border(
+                                                width = 1.5.dp,
+                                                brush = Brush.linearGradient(
+                                                    colors = listOf(Color(0xFFFDE047), Color(0xFFD97706))
+                                                ),
+                                                shape = RoundedCornerShape(16.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.ic_golden_trophy),
+                                            contentDescription = "Golden Achievement Trophy",
+                                            modifier = Modifier.size(40.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Badges & Certificates",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFFFEF3C7)
+                                        )
+                                        Text(
+                                            text = "$unlockedBadges/${badgeList.size} badges unlocked • $certCount ${if (certCount == 1) "certificate" else "certificates"}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFFCBD5E1),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        color = Color(0xFFFBBF24),
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, Color(0xFFFEF08A))
+                                    ) {
+                                        Text(
+                                            text = "View",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF0F172A),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+
 
                     // STBB Subjects Horizontal Strip
                     item {
@@ -718,6 +853,177 @@ fun HomeDashboardScreen(
 
                     item { Spacer(modifier = Modifier.height(12.dp)) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedHeroToolCard(
+    title: String,
+    subtitle: String,
+    badge: String,
+    @DrawableRes artworkRes: Int,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    StudyCard3D(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.14f),
+                            accentColor.copy(alpha = 0.04f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FeatureArtwork3D(
+                    resId = artworkRes,
+                    glowColor = accentColor,
+                    size = 72.dp,
+                    cornerRadius = 20.dp,
+                    floatDurationMs = 2400,
+                    contentDescription = title
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Surface(
+                        color = accentColor.copy(alpha = 0.16f),
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = accentColor,
+                    shape = CircleShape,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open $title",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedArtworkTile(
+    title: String,
+    subtitle: String,
+    @DrawableRes artworkRes: Int,
+    accentColor: Color,
+    floatDurationMs: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    StudyCard3D(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.12f),
+                            accentColor.copy(alpha = 0.02f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                FeatureArtwork3D(
+                    resId = artworkRes,
+                    glowColor = accentColor,
+                    size = 62.dp,
+                    cornerRadius = 18.dp,
+                    floatDurationMs = floatDurationMs,
+                    contentDescription = title
+                )
+                Surface(
+                    color = accentColor.copy(alpha = 0.14f),
+                    shape = CircleShape,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

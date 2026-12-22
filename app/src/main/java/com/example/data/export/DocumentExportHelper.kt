@@ -251,6 +251,177 @@ object DocumentExportHelper {
         }
     }
 
+    suspend fun exportCapturedResultPdf(
+        context: Context,
+        result: com.example.data.model.AiResultAnalysisOutput,
+        classLevelTitle: String
+    ): Result<ExportOutcome> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rollToken = result.detectedRollNumber?.takeIf { it.isNotBlank() } ?: "result"
+            val fileName = "bise_larkana_${sanitizeFileToken(rollToken)}_${System.currentTimeMillis() % 100000}.pdf"
+            val outFile = File(createExportsDir(context), fileName)
+
+            val doc = PdfDocument()
+            val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+            val page = doc.startPage(pageInfo)
+            val canvas = page.canvas
+
+            val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 64, 175) }
+            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(5, 150, 105) }
+            val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(248, 250, 252) }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(203, 213, 225)
+                style = Paint.Style.STROKE
+                strokeWidth = 1.2f
+            }
+            val whiteTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 18f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val whiteSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(219, 234, 254)
+                textSize = 10.5f
+            }
+            val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(15, 23, 42)
+                textSize = 12.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(30, 41, 59)
+                textSize = 11f
+            }
+            val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(100, 116, 139)
+                textSize = 9.5f
+            }
+
+            // Header banner
+            canvas.drawRoundRect(RectF(28f, 24f, 567f, 112f), 14f, 14f, headerPaint)
+            canvas.drawText("BISE Larkana — Result Summary Sheet", 44f, 56f, whiteTitle)
+            canvas.drawText(
+                "Student: ${result.studentName.ifBlank { "Student" }}  •  $classLevelTitle  •  Captured ${dateFormatted(System.currentTimeMillis())}",
+                44f,
+                78f,
+                whiteSub
+            )
+            val metaLine = buildList {
+                result.detectedBoardName?.let { add(it) }
+                result.detectedSession?.let { add(it) }
+                result.detectedRollNumber?.let { add("Roll No: $it") }
+            }.joinToString("  |  ").ifBlank { "Captured from results.biselrk.edu.pk" }
+            canvas.drawText(metaLine, 44f, 96f, whiteSub)
+
+            var y = 136f
+            // Summary metrics box (ONLY fields actually present!)
+            canvas.drawRoundRect(RectF(28f, y - 10f, 567f, y + 62f), 10f, 10f, cardPaint)
+            canvas.drawRoundRect(RectF(28f, y - 10f, 567f, y + 62f), 10f, 10f, borderPaint)
+
+            val marksText = when {
+                result.detectedTotalObtained != null && result.verifiedMaxMarks != null ->
+                    "Marks: ${BiseGradingEngine.formatNumber(result.detectedTotalObtained)} / ${BiseGradingEngine.formatNumber(result.verifiedMaxMarks)}"
+                result.detectedTotalObtained != null ->
+                    "Marks Obtained: ${BiseGradingEngine.formatNumber(result.detectedTotalObtained)} (Max marks not listed)"
+                else -> "Total Marks: Not explicitly shown on extracted page"
+            }
+            canvas.drawText(marksText, 44f, y + 14f, boldPaint)
+
+            val secondLine = buildList {
+                result.verifiedPercentage?.let { add("Verified Percentage: $it%") }
+                result.detectedGrade?.let { add("Grade: $it") }
+                result.detectedStatus?.let { add("Status: $it") }
+            }.joinToString("   •   ").ifBlank { "Percentage/Grade omitted (not explicitly listed on page)" }
+            canvas.drawText(secondLine, 44f, y + 36f, if (result.detectedStatus.equals("Pass", true) || result.detectedStatus.equals("Passed", true)) accentPaint.apply { textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD } else bodyPaint)
+            canvas.drawText("Only values actually present on the official portal page are included.", 44f, y + 53f, mutedPaint)
+
+            y += 88f
+            if (result.detectedSubjects.isNotEmpty()) {
+                canvas.drawText("Extracted Subject Breakdown", 32f, y, boldPaint)
+                y += 14f
+                canvas.drawLine(32f, y, 563f, y, borderPaint)
+                y += 16f
+                canvas.drawText("Subject", 36f, y, boldPaint)
+                canvas.drawText("Obtained", 295f, y, boldPaint)
+                canvas.drawText("Max", 385f, y, boldPaint)
+                canvas.drawText("Status/Grade", 460f, y, boldPaint)
+                y += 8f
+                canvas.drawLine(32f, y, 563f, y, borderPaint)
+                y += 16f
+                result.detectedSubjects.take(12).forEach { row ->
+                    if (y < 690f) {
+                        canvas.drawText(row.subjectName.take(30), 36f, y, bodyPaint)
+                        canvas.drawText(row.obtainedMarks?.let { BiseGradingEngine.formatNumber(it) } ?: "—", 300f, y, bodyPaint)
+                        canvas.drawText(row.maxMarks?.let { BiseGradingEngine.formatNumber(it) } ?: "—", 388f, y, bodyPaint)
+                        canvas.drawText(row.statusOrGrade ?: "—", 465f, y, bodyPaint)
+                        y += 19f
+                    }
+                }
+                y += 10f
+            }
+
+            if (result.explanation.isNotBlank()) {
+                canvas.drawText(if (result.usedAiSummary) "AI Result Summary & Insights" else "Verified Result Summary", 32f, y, boldPaint)
+                y += 16f
+                wrapTextLines(result.explanation, 86).take(6).forEach { line ->
+                    if (y < 760f) {
+                        canvas.drawText(line, 36f, y, bodyPaint)
+                        y += 15f
+                    }
+                }
+                y += 8f
+            }
+
+            if (result.strengths.isNotEmpty() && y < 740f) {
+                canvas.drawText("Strengths:", 32f, y, boldPaint)
+                y += 15f
+                result.strengths.take(3).forEach { item ->
+                    wrapTextLines("• $item", 86).take(2).forEach { line ->
+                        if (y < 765f) { canvas.drawText(line, 36f, y, bodyPaint); y += 14f }
+                    }
+                }
+                y += 6f
+            }
+            if (result.areasToImprove.isNotEmpty() && y < 750f) {
+                canvas.drawText("Areas to Improve:", 32f, y, boldPaint)
+                y += 15f
+                result.areasToImprove.take(3).forEach { item ->
+                    wrapTextLines("• $item", 86).take(2).forEach { line ->
+                        if (y < 775f) { canvas.drawText(line, 36f, y, bodyPaint); y += 14f }
+                    }
+                }
+                y += 6f
+            }
+
+            // Raw snippet footer when no subject table was available
+            if (result.detectedSubjects.isEmpty() && y < 650f && result.extractedText.isNotBlank()) {
+                canvas.drawText("Captured Portal Text Snippet", 32f, y, boldPaint)
+                y += 14f
+                result.extractedText.lines().map { it.trim() }.filter { it.isNotBlank() }.take(10).forEach { line ->
+                    if (y < 775f) {
+                        canvas.drawText(line.take(92), 36f, y, mutedPaint)
+                        y += 12.5f
+                    }
+                }
+            }
+
+            canvas.drawLine(32f, 796f, 563f, 796f, borderPaint)
+            canvas.drawText(
+                "Generated by Larkana Board Study from visible official portal text. Not an official BISE Larkana certificate or gazette.",
+                32f,
+                812f,
+                mutedPaint
+            )
+
+            doc.finishPage(page)
+            outFile.outputStream().use { doc.writeTo(it) }
+            doc.close()
+
+            val (shareUri, savedLocation) = saveToDownloadsOrAppFiles(context, outFile, fileName, "application/pdf")
+            ExportOutcome(fileName, shareUri, savedLocation, "application/pdf")
+        }
+    }
+
     suspend fun exportResultAnalysisPng(
         context: Context,
         studentName: String,

@@ -34,12 +34,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.export.DocumentExportHelper
 import com.example.data.firebase.GeminiTutorRepository
 import com.example.data.model.AcademicGroup
 import com.example.data.model.AiResultAnalysisOutput
@@ -104,6 +106,7 @@ fun BoardResultsScreen(
     var pageErrorMessage by remember { mutableStateOf<String?>(null) }
     var showAnalysisDialog by remember { mutableStateOf(false) }
     var isAnalyzingResult by remember { mutableStateOf(false) }
+    var isDownloadingPdf by remember { mutableStateOf(false) }
     var analysisResult by remember { mutableStateOf<AiResultAnalysisOutput?>(null) }
 
     BackHandler(enabled = canGoBack && !showAnalysisDialog) {
@@ -163,21 +166,129 @@ fun BoardResultsScreen(
         }
     }
 
-    Scaffold(
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { triggerAnalyzeCurrentPage() },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null
+    fun exportAnalysisPdf(output: AiResultAnalysisOutput) {
+        if (isDownloadingPdf) return
+        isDownloadingPdf = true
+        scope.launch {
+            DocumentExportHelper.exportCapturedResultPdf(
+                context = context,
+                result = output,
+                classLevelTitle = classLevel.title
+            ).onSuccess { outcome ->
+                Toast.makeText(
+                    context,
+                    "Saved PDF: ${outcome.savedLocationLabel}",
+                    Toast.LENGTH_LONG
+                ).show()
+                runCatching {
+                    DocumentExportHelper.launchShareIntent(
+                        context = context,
+                        outcome = outcome,
+                        chooserTitle = "Share Result PDF"
                     )
-                },
-                text = { Text("Analyze My Result") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("results_analyze_button")
+                }
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    "Could not create result PDF. Please try again.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            isDownloadingPdf = false
+        }
+    }
+
+    fun triggerDownloadCurrentPageResult() {
+        val activeWebView = webViewRef
+        if (activeWebView == null) {
+            analysisResult = BoardResultTextExtractor.parseVerifiedFields(
+                rawText = "",
+                studentName = studentName,
+                studentPhotoUrl = studentPhotoUrl
             )
+            showAnalysisDialog = true
+            return
+        }
+        activeWebView.evaluateJavascript(BoardResultTextExtractor.READ_ONLY_EXTRACTION_JS) { rawJson ->
+            val extracted = BoardResultTextExtractor.unpackWebViewEvalJson(rawJson)
+            val parsed = BoardResultTextExtractor.parseVerifiedFields(
+                rawText = extracted,
+                studentName = studentName,
+                studentPhotoUrl = studentPhotoUrl
+            )
+            if (parsed.extractionFailed) {
+                analysisResult = parsed
+                showAnalysisDialog = true
+            } else {
+                analysisResult = parsed
+                exportAnalysisPdf(parsed)
+            }
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { triggerDownloadCurrentPageResult() },
+                        enabled = !isDownloadingPdf,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("results_download_pdf_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isDownloadingPdf) "Saving PDF..." else "Download Result",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Button(
+                        onClick = { triggerAnalyzeCurrentPage() },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("results_analyze_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Analyze Result",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         },
         topBar = {
             LarkanaTopBar(
@@ -498,6 +609,10 @@ fun BoardResultsScreen(
             result = analysisResult,
             studentName = studentName,
             studentPhotoUrl = studentPhotoUrl,
+            onDownloadPdf = analysisResult?.takeIf { !it.extractionFailed }?.let { output ->
+                { exportAnalysisPdf(output) }
+            },
+            isDownloadingPdf = isDownloadingPdf,
             onUploadFallback = {
                 showAnalysisDialog = false
                 if (onOpenUploadFallback != null) {

@@ -3,6 +3,7 @@ package com.example.data.result
 import com.example.data.model.AcademicGroup
 import com.example.data.model.AiResultAnalysisOutput
 import com.example.data.model.ClassLevel
+import com.example.data.model.ExtractedSubjectLine
 import org.json.JSONObject
 
 /**
@@ -205,6 +206,8 @@ object BoardResultTextExtractor {
             if (status != null) add("Status shown on page: $status.")
         }
 
+        val extractedSubjects = extractTableSubjectLines(cleaned)
+
         return AiResultAnalysisOutput(
             extractedText = cleaned.take(5000),
             studentName = studentName,
@@ -217,6 +220,7 @@ object BoardResultTextExtractor {
             verifiedPercentage = percentage,
             detectedGrade = grade,
             detectedStatus = status,
+            detectedSubjects = extractedSubjects,
             explanation = summaryLines.joinToString(" "),
             nextSteps = listOf(
                 "Cross-check every number with your official BISE Larkana marksheet.",
@@ -225,6 +229,68 @@ object BoardResultTextExtractor {
             extractionFailed = false,
             usedAiSummary = false
         )
+    }
+
+    private val NON_SUBJECT_ROW_KEYWORDS = setOf(
+        "total", "grand total", "percentage", "grade", "result", "status", "remarks",
+        "roll", "seat", "father", "candidate", "name", "subject", "paper", "max", "obtained"
+    )
+
+    private val KNOWN_SUBJECT_HINTS = listOf(
+        "physics", "chemistry", "biology", "math", "english", "urdu", "sindhi",
+        "islamiat", "islamiyat", "pakistan studies", "pak studies", "computer",
+        "general science", "civics", "economics", "accounting", "ethics", "statistics"
+    )
+
+    private fun extractTableSubjectLines(cleanedText: String): List<ExtractedSubjectLine> {
+        val results = mutableListOf<ExtractedSubjectLine>()
+        val seen = mutableSetOf<String>()
+        for (rawLine in cleanedText.lines()) {
+            if (!rawLine.contains("|")) continue
+            val cells = rawLine.split("|").map { it.trim() }.filter { it.isNotBlank() }
+            if (cells.size < 2) continue
+            val label = cells.first()
+            val labelLower = label.lowercase()
+            if (label.length !in 3..42) continue
+            val looksLikeSubject = KNOWN_SUBJECT_HINTS.any { it in labelLower }
+            if (!looksLikeSubject && NON_SUBJECT_ROW_KEYWORDS.any { labelLower == it || labelLower.startsWith("$it ") }) {
+                continue
+            }
+            if (!looksLikeSubject) continue
+            val numbers = cells.drop(1).mapNotNull { token ->
+                val cleanedNum = token.replace(Regex("[^0-9.]"), "")
+                cleanedNum.toDoubleOrNull()?.takeIf { it in 0.0..250.0 }
+            }
+            if (numbers.isEmpty()) continue
+            val maxCand = if (numbers.size >= 2) numbers.maxOrNull() else null
+            val obtCand = if (numbers.size >= 2) {
+                val maxVal = maxCand ?: 250.0
+                if (numbers.size == 2) {
+                    numbers.minOrNull()
+                } else {
+                    numbers.firstOrNull { it < maxVal } ?: maxVal
+                }
+            } else {
+                numbers.first()
+            }
+            val statusToken = cells.drop(1).firstOrNull { cell ->
+                cell.equals("pass", true) || cell.equals("passed", true) ||
+                    cell.equals("fail", true) || cell.equals("failed", true) ||
+                    cell.equals("absent", true) ||
+                    Regex("""^(A\+\+|A\+|A-1|A1|A|B|C|D|E|F|U)$""", RegexOption.IGNORE_CASE).matches(cell)
+            }
+            if (seen.add(labelLower)) {
+                results.add(
+                    ExtractedSubjectLine(
+                        subjectName = label,
+                        obtainedMarks = obtCand,
+                        maxMarks = maxCand?.takeIf { obtCand == null || it >= obtCand },
+                        statusOrGrade = statusToken
+                    )
+                )
+            }
+        }
+        return results.take(14)
     }
 
     fun buildVerifiedPromptContext(

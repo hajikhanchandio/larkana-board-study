@@ -144,6 +144,7 @@ import com.example.data.model.StudentProfile
 import com.example.data.model.StudyToolsSnapshot
 import com.example.data.model.TutorChatSession
 import com.example.data.model.UiState
+import com.example.data.voice.TtsVoiceSelector
 import com.example.ui.components.StudentAvatar
 import com.example.ui.theme.BrandOrangeLight
 import com.example.ui.theme.DarkOutline
@@ -242,6 +243,9 @@ fun AiPersonalTutorScreen(
             override fun onError(utteranceId: String?) {
                 mainHandler.post { speakingMessageId = null }
             }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                mainHandler.post { speakingMessageId = null }
+            }
         })
         onDispose {
             runCatching {
@@ -254,7 +258,7 @@ fun AiPersonalTutorScreen(
     fun speakMessage(messageId: String, rawMarkdown: String) {
         if (!ttsReady) {
             scope.launch {
-                snackbarHostState.showSnackbar("Voice playback is unavailable on this device right now.")
+                snackbarHostState.showSnackbar("Voice playback is still warming up or unavailable on this device.")
             }
             return
         }
@@ -265,13 +269,42 @@ fun AiPersonalTutorScreen(
         }
         val cleanText = stripMarkdownForSpeech(rawMarkdown)
         if (cleanText.isBlank()) return
-        val locale = Locale.forLanguageTag(uiState.preferredLanguage.speechLocaleTag)
-        val langResult = tts.setLanguage(locale)
-        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            tts.language = Locale.US
+        val (selectedVoice, outcome) = runCatching {
+            TtsVoiceSelector.selectBestAndroidVoice(
+                voices = tts.voices,
+                language = uiState.preferredLanguage,
+                preferredGender = studyTools.preferredVoiceGender
+            )
+        }.getOrElse {
+            null to com.example.data.voice.TtsSelectionOutcome(
+                matchedVoiceName = null,
+                fallbackLocaleTag = uiState.preferredLanguage.speechLocaleTag,
+                pitchAdjustment = 1.0f,
+                usedFallback = true,
+                notice = null
+            )
+        }
+        if (selectedVoice != null) {
+            runCatching { tts.voice = selectedVoice }
+        } else {
+            val locale = Locale.forLanguageTag(outcome.fallbackLocaleTag)
+            val langResult = runCatching { tts.setLanguage(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                runCatching { tts.language = Locale.US }
+            }
+        }
+        runCatching { tts.setPitch(outcome.pitchAdjustment) }
+        if (!outcome.notice.isNullOrBlank()) {
+            scope.launch { snackbarHostState.showSnackbar(outcome.notice) }
         }
         speakingMessageId = messageId
-        tts.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "tutor_msg_$messageId")
+        val result = runCatching {
+            tts.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, "tutor_msg_$messageId")
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) {
+            speakingMessageId = null
+            scope.launch { snackbarHostState.showSnackbar("Could not play audio on this device.") }
+        }
     }
 
     // SpeechRecognizer lifecycle

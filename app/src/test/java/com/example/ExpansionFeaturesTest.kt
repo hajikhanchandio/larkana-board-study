@@ -104,16 +104,58 @@ class ExpansionFeaturesTest {
 
     @Test
     fun `stbb textbook library spans classes 9 to 12 with verified official portals only`() {
+        val all = com.example.data.curriculum.StbbOfficialCatalog.allVerifiedBooks
+        assertEquals(56, all.size)
+        assertEquals(23, ExpansionCatalog.textbooksFor(ClassLevel.CLASS_9).size)
+        assertEquals(16, ExpansionCatalog.textbooksFor(ClassLevel.CLASS_10).size)
+        assertEquals(9, ExpansionCatalog.textbooksFor(ClassLevel.CLASS_11).size)
+        assertEquals(8, ExpansionCatalog.textbooksFor(ClassLevel.CLASS_12).size)
+        assertEquals(all.size, all.map { it.id }.distinct().size)
+        assertEquals(all.size, all.mapNotNull { it.stbbBookId }.distinct().size)
+
         ClassLevel.entries.forEach { cls ->
             val books = ExpansionCatalog.textbooksFor(cls)
             assertTrue("Expected STBB textbooks for ${cls.title}", books.isNotEmpty())
             assertTrue(
-                "All textbook portal URLs must point to official stbb.edu.pk",
-                books.all { it.officialPortalUrl == OfficialSourceUrls.STBB_EBOOKS_PORTAL }
+                "All textbook URLs must point to verified ebooks.stbb.edu.pk/book.php?id=",
+                books.all { it.officialPortalUrl.startsWith("https://ebooks.stbb.edu.pk/book.php?id=") }
+            )
+            assertTrue(
+                "Unavailable notes should explain missing portal books honestly",
+                com.example.data.curriculum.StbbOfficialCatalog.unavailableOnPortalNotes(cls).isNotEmpty()
             )
         }
-        val sindhiBooks9 = ExpansionCatalog.textbooksFor(ClassLevel.CLASS_9, TextbookMedium.SINDHI)
-        assertTrue(sindhiBooks9.isNotEmpty())
+        assertTrue(ExpansionCatalog.textbooksFor(ClassLevel.CLASS_9, TextbookMedium.ENGLISH).isNotEmpty())
+        assertTrue(ExpansionCatalog.textbooksFor(ClassLevel.CLASS_9, TextbookMedium.URDU).isNotEmpty())
+        assertTrue(ExpansionCatalog.textbooksFor(ClassLevel.CLASS_9, TextbookMedium.SINDHI).isNotEmpty())
+
+        // Verify live HTML parsers de-duplicate by stbbBookId and validate host strictly
+        val sampleHtml = """
+            <a href="https://ebooks.stbb.edu.pk/book.php?id=174"><img src="https://ebooks.stbb.edu.pk/uploads/books_images/p.jpg"><span>English</span><h3>Physics IX</h3><span>IX</span></a>
+            <a href="https://ebooks.stbb.edu.pk/book.php?id=174"><img src="https://ebooks.stbb.edu.pk/uploads/books_images/p.jpg"><span>English</span><h3>Physics IX</h3><span>IX</span></a>
+        """.trimIndent()
+        val parsed = com.example.data.textbook.StbbPortalRepository.parseClassPageHtml(sampleHtml, ClassLevel.CLASS_9)
+        assertEquals(1, parsed.size)
+        assertEquals(174, parsed.first().stbbBookId)
+
+        val validProxyHtml = """<a href="https://ebooks.stbb.edu.pk/pdf_proxy.php?id=174&amp;exp=9999&amp;token=abc&download=1">DL</a>"""
+        assertEquals(
+            "https://ebooks.stbb.edu.pk/pdf_proxy.php?id=174&exp=9999&token=abc&download=1",
+            com.example.data.textbook.StbbPortalRepository.extractFreshPdfProxyUrl(validProxyHtml)
+        )
+        assertNull(
+            com.example.data.textbook.StbbPortalRepository.extractFreshPdfProxyUrl(
+                """<a href="https://evil.example.com/pdf_proxy.php?id=1&download=1">bad</a>"""
+            )
+        )
+    }
+
+    @Test
+    fun `evaluateBadges counts recorded attempts accurately even when profile counter lags`() {
+        val laggingProfile = StudentProfile(id = "u1", userId = "u1", totalTestsTaken = 0L, totalMcqsSolved = 10L)
+        val attempts = listOf(QuizAttempt(id = "q1", subjectName = "Physics", score = 7, totalQuestions = 10))
+        val badges = ExpansionCatalog.evaluateBadges(laggingProfile, attempts, StudyToolsSnapshot())
+        assertTrue(badges.first { it.id == "badge_first_quiz" }.unlocked)
     }
 
     @Test
