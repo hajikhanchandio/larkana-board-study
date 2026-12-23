@@ -21,8 +21,8 @@ local.properties
 *.keystore
 *.keystore.base64
 *.p12
-*.apk
-!Larkana-Board-Study-v1.9.apk
+app/build/**/*.apk
+.build-outputs/*.apk
 *.aab
 debug.keystore
 *-debug.log

@@ -26,7 +26,8 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      storeFile = file("${rootDir}/marfani-release-key.jks")
+      storeFile = file("${rootDir}/marfani-release-key.p12")
+      storeType = "PKCS12"
       storePassword = "Marfani@apps#83Ai9PlayHK"
       keyAlias = "upload"
       keyPassword = "Marfani@apps#83Ai9PlayHK"
