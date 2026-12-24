@@ -1272,6 +1272,28 @@ class GeminiTutorRepository(
         }
     }
 
+    fun streamVoiceTeacherReply(
+        priorHistory: List<TutorChatMessage>,
+        userSpeechText: String,
+        classLevel: ClassLevel,
+        academicGroup: AcademicGroup,
+        preferredLanguage: PreferredLanguage
+    ): Flow<String> {
+        val voicePrompt = buildString {
+            append("Respond warmly and naturally in 2–4 crisp spoken sentences suitable for voice playback (no markdown bullets, headings, bold markers, or emojis). ")
+            append("Student said: \"")
+            append(userSpeechText.trim())
+            append("\"")
+        }
+        return streamTutorReply(
+            priorHistory = priorHistory,
+            userPrompt = voicePrompt,
+            classLevel = classLevel,
+            academicGroup = academicGroup,
+            preferredLanguage = preferredLanguage
+        )
+    }
+
     suspend fun generateVoiceTeacherReply(
         priorHistory: List<TutorChatMessage>,
         userSpeechText: String,

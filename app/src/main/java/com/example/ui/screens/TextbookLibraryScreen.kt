@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,20 +27,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -55,7 +51,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,9 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -134,16 +126,29 @@ fun TextbookLibraryScreen(
 
     val activeDownloads = remember { mutableStateMapOf<String, DownloadProgressState>() }
     val downloadErrors = remember { mutableStateMapOf<String, String>() }
+    val publicDownloadUris = remember { mutableStateMapOf<String, Uri>() }
 
     val classBooks = remember(selectedClass, liveBooksByClass[selectedClass]) {
         (liveBooksByClass[selectedClass] ?: StbbOfficialCatalog.allVerifiedBooks.filter { it.classLevel == selectedClass })
             .distinctBy { it.stbbBookId ?: it.id }
+    }
+    val mediumCounts = remember(selectedClass, classBooks) {
+        ExpansionCatalog.textbookMediumCountsFor(selectedClass, classBooks)
     }
     val availableSubjects = remember(selectedClass, classBooks) {
         ExpansionCatalog.textbookSubjectsFor(selectedClass, classBooks)
     }
     val books = remember(selectedClass, selectedSubject, selectedMedium, searchQuery, classBooks) {
         ExpansionCatalog.textbooksFor(
+            classLevel = selectedClass,
+            medium = selectedMedium,
+            query = searchQuery,
+            subjectTitle = selectedSubject,
+            sourceBooks = classBooks
+        )
+    }
+    val combinedBooks = remember(selectedClass, selectedSubject, selectedMedium, searchQuery, classBooks) {
+        ExpansionCatalog.combinedTextbooksFor(
             classLevel = selectedClass,
             medium = selectedMedium,
             query = searchQuery,
@@ -216,6 +221,25 @@ fun TextbookLibraryScreen(
         }
     }
 
+    fun saveCopyToPublicDownloads(book: TextbookResource, localFile: File) {
+        val displayName = DocumentExportHelper.buildTextbookPdfFileName(
+            title = book.title,
+            classLabel = book.classLevel.title,
+            mediumLabel = book.medium.label,
+            stbbBookId = book.stbbBookId
+        )
+        scope.launch {
+            DocumentExportHelper.savePdfToPublicDownloads(context, localFile, displayName)
+                .onSuccess { outcome ->
+                    outcome.uri?.let { publicDownloadUris[book.id] = it }
+                    onNotify("Saved ${book.title} to ${outcome.savedLocationLabel}")
+                }
+                .onFailure { err ->
+                    onNotify(err.message ?: "Could not save copy to Downloads folder.")
+                }
+        }
+    }
+
     fun startFreeDownload(book: TextbookResource) {
         if (activeDownloads.containsKey(book.id)) return
         downloadErrors.remove(book.id)
@@ -230,8 +254,14 @@ fun TextbookLibraryScreen(
             )
             activeDownloads.remove(book.id)
             res.onSuccess { outcome ->
+                outcome.publicDownloadsUri?.let { publicDownloadUris[book.id] = it }
                 onSaveLocalTextbookPdf(book.id, outcome.absolutePath)
-                onNotify("Downloaded ${book.title} (${formatMb(outcome.bytesWritten)}) for offline reading")
+                val where = if (outcome.savedToPublicDownloads) {
+                    outcome.savedLocationLabel
+                } else {
+                    "App Offline Storage (${outcome.savedLocationLabel})"
+                }
+                onNotify("Downloaded ${book.title} (${formatMb(outcome.bytesWritten)}) → $where")
             }.onFailure { err ->
                 val msg = err.message ?: "Download failed. Try opening the official STBB book page."
                 downloadErrors[book.id] = msg
@@ -242,12 +272,30 @@ fun TextbookLibraryScreen(
 
     if (activeReaderBook != null) {
         val (book, file) = activeReaderBook!!
-        OfflinePdfReaderDialog(
+        val displayName = DocumentExportHelper.buildTextbookPdfFileName(
+            title = book.title,
+            classLabel = book.classLevel.title,
+            mediumLabel = book.medium.label,
+            stbbBookId = book.stbbBookId
+        )
+        FullScreenPdfReaderDialog(
             title = "${book.title} (${book.medium.label})",
+            subtitle = "${book.classLevel.title} • ${book.subjectName}",
             pdfFile = file,
+            publicDownloadsUri = publicDownloadUris[book.id],
+            onSaveToDownloads = { saveCopyToPublicDownloads(book, file) },
+            onOpenExternally = {
+                DocumentExportHelper.openPdfExternally(context, file, displayName, publicDownloadUris[book.id])
+                    .onFailure { onNotify("No external PDF reader app found on this device.") }
+            },
+            onShare = {
+                DocumentExportHelper.sharePdfFile(context, file, displayName, publicDownloadUris[book.id])
+                    .onFailure { onNotify("Could not share this PDF file.") }
+            },
             onRemoveBrokenFile = {
                 scope.launch {
                     runCatching { file.delete() }
+                    publicDownloadUris.remove(book.id)
                     onDeleteLocalTextbookPdf(book.id)
                     activeReaderBook = null
                     onNotify("Removed local copy of ${book.title}")
@@ -433,23 +481,43 @@ fun TextbookLibraryScreen(
                                 FilterChip(
                                     selected = selectedMedium == null,
                                     onClick = { selectedMedium = null },
-                                    label = { Text("All Mediums") },
+                                    label = { Text("All Mediums (${classBooks.size})") },
                                     modifier = Modifier.testTag("textbook_medium_all")
                                 )
                             }
                             items(TextbookMedium.entries, key = { it.name }) { med ->
+                                val medCount = mediumCounts[med] ?: 0
                                 FilterChip(
                                     selected = selectedMedium == med,
                                     onClick = { selectedMedium = if (selectedMedium == med) null else med },
-                                    label = { Text(med.label) },
+                                    label = { Text("${med.label} ($medCount)") },
                                     modifier = Modifier.testTag("textbook_medium_${med.name.lowercase()}")
                                 )
+                            }
+                        }
+                        if (offlineCountInClass > 0) {
+                            OutlinedButton(
+                                onClick = {
+                                    DocumentExportHelper.openDownloadsApp(context)
+                                        .onFailure {
+                                            onNotify("Open your phone's File Manager → Downloads → LarkanaBoardStudy.")
+                                        }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("textbook_open_downloads_folder_button")
+                            ) {
+                                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Open Downloads Folder (LarkanaBoardStudy)")
                             }
                         }
                     }
                 }
 
-                if (books.isEmpty()) {
+                if (books.isEmpty() && combinedBooks.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.AutoMirrored.Filled.MenuBook,
@@ -490,9 +558,25 @@ fun TextbookLibraryScreen(
                                     activeReaderBook = book to localFile
                                 }
                             },
+                            onOpenExternal = {
+                                if (localFile != null) {
+                                    val displayName = DocumentExportHelper.buildTextbookPdfFileName(
+                                        book.title,
+                                        book.classLevel.title,
+                                        book.medium.label,
+                                        book.stbbBookId
+                                    )
+                                    DocumentExportHelper.openPdfExternally(context, localFile, displayName, publicDownloadUris[book.id])
+                                        .onFailure { onNotify("No external PDF reader app found.") }
+                                }
+                            },
+                            onSaveToDownloads = {
+                                if (localFile != null) saveCopyToPublicDownloads(book, localFile)
+                            },
                             onDeleteOffline = {
                                 scope.launch {
                                     localFile?.let { runCatching { it.delete() } }
+                                    publicDownloadUris.remove(book.id)
                                     onDeleteLocalTextbookPdf(book.id)
                                     onNotify("Removed offline copy of ${book.title}")
                                 }
@@ -506,6 +590,83 @@ fun TextbookLibraryScreen(
                                 onAskAiTutor("Summarize the key topics and BISE exam priorities from STBB ${book.classLevel.title} ${book.title} (${book.medium.label}).")
                             }
                         )
+                    }
+
+                    if (combinedBooks.isNotEmpty()) {
+                        item(key = "combined_editions_header") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .testTag("textbook_combined_editions_header"),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Combined Official Editions (${selectedClass.title})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Verified STBB books published under an adjacent class that also cover ${selectedClass.title}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        items(combinedBooks, key = { "combined_${it.id}" }) { book ->
+                            val localPath = studyTools.downloadedTextbookPaths[book.id]
+                            val localFile = remember(localPath) {
+                                localPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() && it.length() > 512L }
+                            }
+                            val hasOfflinePdf = localFile != null
+                            val dlState = activeDownloads[book.id]
+                            val dlError = downloadErrors[book.id]
+
+                            TextbookCatalogCard(
+                                book = book,
+                                hasOfflinePdf = hasOfflinePdf,
+                                downloadState = dlState,
+                                downloadError = dlError,
+                                onDownload = { startFreeDownload(book) },
+                                onReadOffline = {
+                                    if (localFile != null) {
+                                        activeReaderBook = book to localFile
+                                    }
+                                },
+                                onOpenExternal = {
+                                    if (localFile != null) {
+                                        val displayName = DocumentExportHelper.buildTextbookPdfFileName(
+                                            book.title,
+                                            book.classLevel.title,
+                                            book.medium.label,
+                                            book.stbbBookId
+                                        )
+                                        DocumentExportHelper.openPdfExternally(context, localFile, displayName, publicDownloadUris[book.id])
+                                            .onFailure { onNotify("No external PDF reader app found.") }
+                                    }
+                                },
+                                onSaveToDownloads = {
+                                    if (localFile != null) saveCopyToPublicDownloads(book, localFile)
+                                },
+                                onDeleteOffline = {
+                                    scope.launch {
+                                        localFile?.let { runCatching { it.delete() } }
+                                        publicDownloadUris.remove(book.id)
+                                        onDeleteLocalTextbookPdf(book.id)
+                                        onNotify("Removed offline copy of ${book.title}")
+                                    }
+                                },
+                                onImportPdf = {
+                                    pendingAttachTextbook = book
+                                    pdfPicker.launch(arrayOf("application/pdf"))
+                                },
+                                onOpenOfficialPage = { openOfficialPortal(book.officialPortalUrl) },
+                                onAskAiTutor = {
+                                    onAskAiTutor("Summarize the key topics and BISE exam priorities from STBB ${book.classLevel.title} ${book.title} (${book.medium.label}).")
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -565,6 +726,8 @@ private fun TextbookCatalogCard(
     downloadError: String?,
     onDownload: () -> Unit,
     onReadOffline: () -> Unit,
+    onOpenExternal: () -> Unit,
+    onSaveToDownloads: () -> Unit,
     onDeleteOffline: () -> Unit,
     onImportPdf: () -> Unit,
     onOpenOfficialPage: () -> Unit,
@@ -751,38 +914,77 @@ private fun TextbookCatalogCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (hasOfflinePdf) {
-                    Button(
-                        onClick = onReadOffline,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.25f).height(48.dp)
+            if (hasOfflinePdf) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Read PDF", maxLines = 1)
+                        Button(
+                            onClick = onReadOffline,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.2f).height(48.dp)
+                        ) {
+                            Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Read PDF", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenExternal,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Open App", maxLines = 1)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = onImportPdf,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Replace", maxLines = 1)
+                        OutlinedButton(
+                            onClick = onSaveToDownloads,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Save to Downloads", maxLines = 1)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onImportPdf) {
+                                Icon(
+                                    Icons.Filled.FolderOpen,
+                                    contentDescription = "Replace local PDF for ${book.title}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = onAskAiTutor) {
+                                Icon(
+                                    Icons.Filled.QuestionAnswer,
+                                    contentDescription = "Ask AI Tutor about ${book.title}",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(onClick = onDeleteOffline) {
+                                Icon(
+                                    Icons.Filled.DeleteOutline,
+                                    contentDescription = "Delete offline copy of ${book.title}",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
-                    IconButton(onClick = onDeleteOffline) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = "Delete offline copy of ${book.title}",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                } else {
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Button(
                         onClick = onDownload,
                         enabled = !isDownloading,
@@ -796,7 +998,7 @@ private fun TextbookCatalogCard(
                     OutlinedButton(
                         onClick = onOpenOfficialPage,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(0.95f).height(48.dp)
+                        modifier = Modifier.weight(0.9f).height(48.dp)
                     ) {
                         Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -809,13 +1011,13 @@ private fun TextbookCatalogCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-                IconButton(onClick = onAskAiTutor) {
-                    Icon(
-                        Icons.Filled.QuestionAnswer,
-                        contentDescription = "Ask AI Tutor about ${book.title}",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    IconButton(onClick = onAskAiTutor) {
+                        Icon(
+                            Icons.Filled.QuestionAnswer,
+                            contentDescription = "Ask AI Tutor about ${book.title}",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -829,140 +1031,3 @@ private fun formatMb(bytes: Long): String {
     else "${(bytes / 1024L).coerceAtLeast(1L)} KB"
 }
 
-@Composable
-private fun OfflinePdfReaderDialog(
-    title: String,
-    pdfFile: File,
-    onRemoveBrokenFile: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var totalPages by remember(pdfFile) { mutableStateOf(0) }
-    var currentPage by remember(pdfFile) { mutableStateOf(0) }
-    var pageBitmap by remember(pdfFile) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(pdfFile) { mutableStateOf(true) }
-    var renderError by remember(pdfFile) { mutableStateOf<String?>(null) }
-    var nightMode by remember { mutableStateOf(false) }
-
-    LaunchedEffect(pdfFile, currentPage) {
-        isLoading = true
-        renderError = null
-        totalPages = DocumentExportHelper.getPdfPageCount(pdfFile)
-        if (totalPages <= 0) {
-            pageBitmap = null
-            renderError = "This PDF file appears empty or unreadable. Try downloading it again."
-        } else {
-            DocumentExportHelper.renderPdfPageBitmap(pdfFile, currentPage, 1080)
-                .onSuccess { pageBitmap = it }
-                .onFailure { err ->
-                    pageBitmap = null
-                    renderError = err.message ?: "Unable to render PDF page."
-                }
-        }
-        isLoading = false
-    }
-
-    val nightInvertMatrix = remember {
-        ColorMatrix(
-            floatArrayOf(
-                -1f, 0f, 0f, 0f, 255f,
-                0f, -1f, 0f, 0f, 255f,
-                0f, 0f, -1f, 0f, 255f,
-                0f, 0f, 0f, 1f, 0f
-            )
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { nightMode = !nightMode }) {
-                    Icon(
-                        if (nightMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                        contentDescription = "Toggle night reading mode"
-                    )
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 240.dp, max = 420.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        isLoading -> CircularProgressIndicator()
-                        pageBitmap != null -> Image(
-                            bitmap = pageBitmap!!.asImageBitmap(),
-                            contentDescription = "Textbook PDF page ${currentPage + 1}",
-                            contentScale = ContentScale.Fit,
-                            colorFilter = if (nightMode) ColorFilter.colorMatrix(nightInvertMatrix) else null,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        else -> Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Text(
-                                renderError ?: "Unable to render PDF page.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedButton(onClick = onRemoveBrokenFile) {
-                                Text("Remove File")
-                            }
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = { if (currentPage > 0) currentPage-- },
-                        enabled = currentPage > 0
-                    ) { Text("Prev") }
-                    Text(
-                        text = if (totalPages > 0) "Page ${currentPage + 1} / $totalPages" else "PDF Reader",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    OutlinedButton(
-                        onClick = { if (currentPage < totalPages - 1) currentPage++ },
-                        enabled = currentPage < totalPages - 1
-                    ) { Text("Next") }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
-}

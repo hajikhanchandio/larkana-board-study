@@ -100,9 +100,9 @@ object StbbOfficialCatalog {
 
         book(147, ClassLevel.CLASS_9, "English", "My English IX", TextbookMedium.ENGLISH, "868750678.PNG?v=1797242589", ALL_GROUPS),
 
-        book(267, ClassLevel.CLASS_9, "Islamiyat", "Islamiyat IX-X", TextbookMedium.ENGLISH, "1129776401.png?v=1697131956", ALL_GROUPS, "Combined IX–X edition"),
-        book(265, ClassLevel.CLASS_9, "Islamiyat", "Islamiyat IX - X", TextbookMedium.URDU, "663757253.png?v=1697126383", ALL_GROUPS, "Combined IX–X edition"),
-        book(264, ClassLevel.CLASS_9, "Islamiyat", "Islamiyat X - IX", TextbookMedium.SINDHI, "2068487361.png?v=1697125197", ALL_GROUPS, "Combined IX–X edition"),
+        book(267, ClassLevel.CLASS_9, "Islamiyat", "Islamiyat IX-X", TextbookMedium.ENGLISH, "1129776401.png?v=1697131956", ALL_GROUPS, "Combined IX–X edition • English medium"),
+        book(265, ClassLevel.CLASS_9, "Islamiyat", "Islamiyat IX - X", TextbookMedium.URDU, "663757253.png?v=1697126383", ALL_GROUPS, "Combined IX–X edition • Urdu medium"),
+        book(264, ClassLevel.CLASS_9, "Islamiyat", "Islamiyat X - IX", TextbookMedium.SINDHI, "2068487361.png?v=1697125197", ALL_GROUPS, "Combined IX–X edition • Sindhi medium"),
 
         book(180, ClassLevel.CLASS_9, "Mathematics", "Math IX", TextbookMedium.ENGLISH, "1452784081.png?v=1797592175", SSC_GROUPS),
         book(148, ClassLevel.CLASS_9, "Mathematics", "Riazi IX", TextbookMedium.URDU, "504304260.png?v=1733230614", SSC_GROUPS),
@@ -110,13 +110,13 @@ object StbbOfficialCatalog {
 
         book(183, ClassLevel.CLASS_9, "Pakistan Studies", "Pakistan Studies IX", TextbookMedium.URDU, "501649783.JPG?v=1692978647", ALL_GROUPS),
         book(174, ClassLevel.CLASS_9, "Physics", "Physics IX", TextbookMedium.ENGLISH, "622975132.jpg?v=1796212760", SSC_GROUPS),
-        book(247, ClassLevel.CLASS_9, "Religious Studies", "Religious Studies IX -X", TextbookMedium.ENGLISH, "70559981.png?v=1696941155", ALL_GROUPS, "For non-Muslim students (IX–X)"),
+        book(247, ClassLevel.CLASS_9, "Religious Studies", "Religious Studies IX -X", TextbookMedium.ENGLISH, "70559981.png?v=1696941155", ALL_GROUPS, "Combined IX–X • For non-Muslim students"),
 
-        book(212, ClassLevel.CLASS_9, "Sindhi", "Asaan Sindhi IX - X", TextbookMedium.URDU, "cover_69b06f2d69dd4.jpg?v=1773222649", ALL_GROUPS, "Combined IX–X edition (Urdu medium)"),
-        book(211, ClassLevel.CLASS_9, "Sindhi", "Sindhi Lazmi IX - X", TextbookMedium.SINDHI, "1621637426.png?v=1773313774", ALL_GROUPS, "Combined IX–X compulsory edition"),
+        book(212, ClassLevel.CLASS_9, "Sindhi", "Asaan Sindhi IX - X", TextbookMedium.URDU, "cover_69b06f2d69dd4.jpg?v=1773222649", ALL_GROUPS, "Combined IX–X • Sindhi course for Urdu-medium students"),
+        book(211, ClassLevel.CLASS_9, "Sindhi", "Sindhi Lazmi IX - X", TextbookMedium.SINDHI, "1621637426.png?v=1773313774", ALL_GROUPS, "Combined IX–X compulsory edition • Sindhi medium"),
 
-        book(13, ClassLevel.CLASS_9, "Urdu", "Asan Urdu IX - X", TextbookMedium.URDU, "1667955905.jpg?v=1597146667", ALL_GROUPS, "Combined IX–X edition"),
-        book(22, ClassLevel.CLASS_9, "Urdu", "Urdu lazmi IX - X", TextbookMedium.URDU, "30246203.jpg?v=1594484170", ALL_GROUPS, "Combined IX–X compulsory edition"),
+        book(13, ClassLevel.CLASS_9, "Urdu", "Asan Urdu IX - X", TextbookMedium.URDU, "1667955905.jpg?v=1597146667", ALL_GROUPS, "Combined IX–X edition • Easy Urdu course"),
+        book(22, ClassLevel.CLASS_9, "Urdu", "Urdu lazmi IX - X", TextbookMedium.URDU, "30246203.jpg?v=1594484170", ALL_GROUPS, "Combined IX–X compulsory edition • Urdu medium"),
 
         // ── CLASS X (16 official books, class.php?id=11) ──
         book(188, ClassLevel.CLASS_10, "Biology", "Biology X", TextbookMedium.ENGLISH, "1012741228.JPG?v=1630512306", BIO_GROUPS),
@@ -139,8 +139,8 @@ object StbbOfficialCatalog {
         book(202, ClassLevel.CLASS_10, "Physics", "Physics X", TextbookMedium.ENGLISH, "575393607.JPG?v=1797586067", SSC_GROUPS),
         book(223, ClassLevel.CLASS_10, "Physics", "Physics X", TextbookMedium.SINDHI, "924203581.PNG?v=1797591711", SSC_GROUPS),
 
-        book(252, ClassLevel.CLASS_10, "Religious Studies", "Mazhabi Taleemat IX - X", TextbookMedium.SINDHI, "1738482689.png?v=1696947415", ALL_GROUPS, "For non-Muslim students (IX–X)"),
-        book(316, ClassLevel.CLASS_10, "Sindhi", "Asan Sindhi IX-X", TextbookMedium.URDU, "cover_69aab648d6239.jpg?v=1772799070", ALL_GROUPS, "Combined IX–X edition (Urdu medium)"),
+        book(252, ClassLevel.CLASS_10, "Religious Studies", "Mazhabi Taleemat IX - X", TextbookMedium.SINDHI, "1738482689.png?v=1696947415", ALL_GROUPS, "Combined IX–X • For non-Muslim students (Sindhi)"),
+        book(316, ClassLevel.CLASS_10, "Sindhi", "Asan Sindhi IX-X", TextbookMedium.URDU, "cover_69aab648d6239.jpg?v=1772799070", ALL_GROUPS, "Combined IX–X • Sindhi course for Urdu-medium students"),
 
         // ── CLASS XI (9 official books, class.php?id=14) ──
         book(219, ClassLevel.CLASS_11, "Biology", "Biology XI", TextbookMedium.ENGLISH, "1906338761.PNG?v=1693013833", setOf(AcademicGroup.PRE_MEDICAL)),
@@ -148,10 +148,10 @@ object StbbOfficialCatalog {
         book(324, ClassLevel.CLASS_11, "Computer Science", "Computer Science XI", TextbookMedium.ENGLISH, "cover_6aaa574eb6000.png?v=1789555605", setOf(AcademicGroup.ICS)),
         book(203, ClassLevel.CLASS_11, "English", "English XI", TextbookMedium.ENGLISH, "2032304972.JPG?v=1797242599", ALL_GROUPS),
         book(214, ClassLevel.CLASS_11, "Urdu", "Gulzar-E-Urdu XI", TextbookMedium.URDU, "608225154.png?v=1692980556", ALL_GROUPS),
-        book(266, ClassLevel.CLASS_11, "Islamiyat", "Islamiyat XI- XII", TextbookMedium.SINDHI, "234995630.png?v=1697127327", ALL_GROUPS, "Combined XI–XII edition"),
+        book(266, ClassLevel.CLASS_11, "Islamiyat", "Islamiyat XI- XII", TextbookMedium.SINDHI, "234995630.png?v=1697127327", ALL_GROUPS, "Combined XI–XII edition • Sindhi medium"),
         book(207, ClassLevel.CLASS_11, "Mathematics", "Math XI", TextbookMedium.ENGLISH, "17724355.png?v=1797592164", MATH_HSC_GROUPS),
         book(221, ClassLevel.CLASS_11, "Physics", "Physics XI", TextbookMedium.ENGLISH, "1502217710.PNG?v=1797591703", SCIENCE_HSC_GROUPS),
-        book(323, ClassLevel.CLASS_11, "Urdu", "Salees Urdu", TextbookMedium.SINDHI, "cover_69c4eb8998814.png?v=1775649482", ALL_GROUPS, "Urdu for Sindhi-medium students"),
+        book(323, ClassLevel.CLASS_11, "Urdu", "Salees Urdu", TextbookMedium.SINDHI, "cover_69c4eb8998814.png?v=1775649482", ALL_GROUPS, "Urdu course for Sindhi-medium students"),
 
         // ── CLASS XII (8 official books, class.php?id=15) ──
         book(228, ClassLevel.CLASS_12, "Biology", "Biology XII", TextbookMedium.ENGLISH, "319808494.png?v=1695131685", setOf(AcademicGroup.PRE_MEDICAL)),
@@ -161,8 +161,31 @@ object StbbOfficialCatalog {
         book(216, ClassLevel.CLASS_12, "Urdu", "Gulzar-E-Urdu XII", TextbookMedium.URDU, "470596573.jpg?v=1692981389", ALL_GROUPS),
         book(225, ClassLevel.CLASS_12, "Mathematics", "Math XII", TextbookMedium.ENGLISH, "476138304.png?v=1797592189", MATH_HSC_GROUPS),
         book(215, ClassLevel.CLASS_12, "Physics", "Physics XII", TextbookMedium.ENGLISH, "2112649985.png?v=1797586042", SCIENCE_HSC_GROUPS),
-        book(286, ClassLevel.CLASS_12, "Sindhi", "Sindhi Lazmi XI- XII", TextbookMedium.SINDHI, "361795481.jpg?v=1746726943", ALL_GROUPS, "Combined XI–XII compulsory edition")
+        book(286, ClassLevel.CLASS_12, "Sindhi", "Sindhi Lazmi XI- XII", TextbookMedium.SINDHI, "361795481.jpg?v=1746726943", ALL_GROUPS, "Combined XI–XII compulsory edition • Sindhi medium")
     )
+
+    private val combinedCrossReferenceIds: Map<ClassLevel, List<Int>> = mapOf(
+        ClassLevel.CLASS_9 to listOf(252),
+        ClassLevel.CLASS_10 to listOf(267, 265, 264, 211, 22, 13, 247),
+        ClassLevel.CLASS_11 to listOf(286),
+        ClassLevel.CLASS_12 to listOf(266)
+    )
+
+    /**
+     * Verified combined IX–X / XI–XII STBB editions listed under an adjacent class on STBB's portal
+     * that also apply to [classLevel]. Never duplicates or invents book IDs.
+     */
+    fun combinedEditionsFor(
+        classLevel: ClassLevel,
+        sourceBooks: List<TextbookResource> = allVerifiedBooks
+    ): List<TextbookResource> {
+        val ids = combinedCrossReferenceIds[classLevel].orEmpty().toSet()
+        if (ids.isEmpty()) return emptyList()
+        val combinedPool = (sourceBooks + allVerifiedBooks).distinctBy { it.stbbBookId ?: it.id }
+        return combinedCrossReferenceIds[classLevel]
+            .orEmpty()
+            .mapNotNull { id -> combinedPool.firstOrNull { it.stbbBookId == id } }
+    }
 
     /**
      * Honest list of standard subjects/editions NOT currently published on STBB's official portal
@@ -175,14 +198,15 @@ object StbbOfficialCatalog {
         )
         ClassLevel.CLASS_10 -> listOf(
             "Biology X (Urdu), Computer Science X (Urdu & Sindhi), and Physics X (Urdu) are not currently listed separately on STBB's portal.",
-            "Islamiyat IX–X, Urdu Lazmi IX–X, and Sindhi Lazmi IX–X are combined books listed under Class IX on STBB."
+            "Islamiyat IX–X (English, Urdu & Sindhi), Urdu Lazmi IX–X, Asan Urdu IX–X, and Sindhi Lazmi IX–X are official combined editions shown in the Combined Editions section below."
         )
         ClassLevel.CLASS_11 -> listOf(
             "STBB currently publishes Class XI Science & English in English medium only.",
-            "Islamiyat XI–XII (English/Urdu) and Sindhi Lazmi XI–XII (listed under Class XII) are not listed separately under Class XI."
+            "Islamiyat XI–XII (English & Urdu) are not currently listed on STBB's portal. Sindhi Lazmi XI–XII is linked in the Combined Editions section below."
         )
         ClassLevel.CLASS_12 -> listOf(
-            "Pakistan Studies XII (English/Urdu/Sindhi) and separate Urdu/Sindhi editions of Science books are not currently published on STBB's portal."
+            "Pakistan Studies XII (English/Urdu/Sindhi) and separate Urdu/Sindhi editions of Science books are not currently published on STBB's portal.",
+            "Islamiyat XI–XII (Sindhi medium) is linked in the Combined Editions section below."
         )
     }
 }

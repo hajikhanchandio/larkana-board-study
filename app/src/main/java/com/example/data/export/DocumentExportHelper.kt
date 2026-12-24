@@ -111,6 +111,152 @@ object DocumentExportHelper {
         context.startActivity(Intent.createChooser(intent, chooserTitle))
     }
 
+    data class PublicPdfSaveResult(
+        val uri: Uri?,
+        val savedLocationLabel: String,
+        val isPublicDownloads: Boolean,
+        val displayName: String
+    )
+
+    fun buildTextbookPdfFileName(
+        title: String,
+        classLabel: String,
+        mediumLabel: String,
+        stbbBookId: Int? = null
+    ): String {
+        val base = sanitizeFileToken(title)
+        val cls = sanitizeFileToken(classLabel).take(12)
+        val med = sanitizeFileToken(mediumLabel).take(10)
+        val suffix = stbbBookId?.let { "_$it" }.orEmpty()
+        return "${base}_${cls}_${med}${suffix}.pdf"
+    }
+
+    suspend fun savePdfToPublicDownloads(
+        context: Context,
+        sourceFile: File,
+        displayName: String
+    ): Result<PublicPdfSaveResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(sourceFile.exists() && sourceFile.length() > 0L) {
+                "Source PDF file does not exist or is empty."
+            }
+            val safeDisplayName = if (displayName.endsWith(".pdf", ignoreCase = true)) {
+                displayName
+            } else {
+                "$displayName.pdf"
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeDisplayName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/LarkanaBoardStudy")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val itemUri = resolver.insert(collection, values)
+                if (itemUri != null) {
+                    val writeResult = runCatching {
+                        resolver.openOutputStream(itemUri)?.use { out ->
+                            sourceFile.inputStream().use { input -> input.copyTo(out) }
+                        } ?: throw IllegalStateException("Could not open Downloads output stream.")
+                        val readyValues = ContentValues().apply {
+                            put(MediaStore.Downloads.IS_PENDING, 0)
+                        }
+                        resolver.update(itemUri, readyValues, null, null)
+                    }
+                    if (writeResult.isSuccess) {
+                        return@runCatching PublicPdfSaveResult(
+                            uri = itemUri,
+                            savedLocationLabel = "Downloads/LarkanaBoardStudy/$safeDisplayName",
+                            isPublicDownloads = true,
+                            displayName = safeDisplayName
+                        )
+                    } else {
+                        runCatching { resolver.delete(itemUri, null, null) }
+                    }
+                }
+            }
+
+            // Scoped fallback for API 24–28 or if MediaStore insert fails
+            val appDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?.let { File(it, "LarkanaBoardStudy") }
+                ?: File(context.filesDir, "stbb_textbooks")
+            appDownloads.mkdirs()
+            val copyFile = File(appDownloads, safeDisplayName)
+            if (copyFile.absolutePath != sourceFile.absolutePath) {
+                sourceFile.copyTo(copyFile, overwrite = true)
+            }
+            val providerUri = runCatching {
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", sourceFile)
+            }.getOrNull()
+            PublicPdfSaveResult(
+                uri = providerUri,
+                savedLocationLabel = "App Downloads/$safeDisplayName",
+                isPublicDownloads = false,
+                displayName = safeDisplayName
+            )
+        }
+    }
+
+    fun getShareablePdfUri(
+        context: Context,
+        localFile: File,
+        publicUri: Uri? = null
+    ): Uri? {
+        if (publicUri != null) return publicUri
+        return runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", localFile)
+        }.getOrNull()
+    }
+
+    fun openPdfExternally(
+        context: Context,
+        localFile: File,
+        displayName: String,
+        publicUri: Uri? = null
+    ): Result<Unit> = runCatching {
+        val targetUri = getShareablePdfUri(context, localFile, publicUri)
+            ?: throw IllegalStateException("Could not create a readable link for $displayName.")
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(targetUri, "application/pdf")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(intent, "Open $displayName").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }
+
+    fun sharePdfFile(
+        context: Context,
+        localFile: File,
+        displayName: String,
+        publicUri: Uri? = null
+    ): Result<Unit> = runCatching {
+        val targetUri = getShareablePdfUri(context, localFile, publicUri)
+            ?: throw IllegalStateException("Could not share $displayName.")
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, targetUri)
+            putExtra(Intent.EXTRA_SUBJECT, displayName)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, "Share $displayName").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }
+
+    fun openDownloadsApp(context: Context): Result<Unit> = runCatching {
+        val intent = Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
     suspend fun exportResultAnalysisPdf(
         context: Context,
         studentName: String,

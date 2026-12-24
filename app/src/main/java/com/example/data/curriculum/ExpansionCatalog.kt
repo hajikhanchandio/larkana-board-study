@@ -54,6 +54,39 @@ object ExpansionCatalog {
             .distinctBy { it.stbbBookId ?: it.id }
     }
 
+    fun textbookMediumCountsFor(
+        classLevel: ClassLevel,
+        books: List<TextbookResource> = stbbTextbooks
+    ): Map<TextbookMedium, Int> = books
+        .filter { it.classLevel == classLevel }
+        .groupingBy { it.medium }
+        .eachCount()
+
+    fun combinedTextbooksFor(
+        classLevel: ClassLevel,
+        medium: TextbookMedium? = null,
+        query: String = "",
+        subjectTitle: String? = null,
+        sourceBooks: List<TextbookResource> = stbbTextbooks
+    ): List<TextbookResource> {
+        val q = query.trim().lowercase()
+        return StbbOfficialCatalog.combinedEditionsFor(classLevel, sourceBooks)
+            .filter { book ->
+                val canonical = book.subjectName.ifBlank { book.title }
+                (medium == null || book.medium == medium) &&
+                    (subjectTitle.isNullOrBlank() ||
+                        canonical.equals(subjectTitle, ignoreCase = true) ||
+                        book.title.equals(subjectTitle, ignoreCase = true)) &&
+                    (q.isBlank() ||
+                        book.title.lowercase().contains(q) ||
+                        canonical.lowercase().contains(q) ||
+                        book.medium.label.lowercase().contains(q) ||
+                        book.textbookCode.lowercase().contains(q) ||
+                        book.stbbBookId?.toString()?.contains(q) == true)
+            }
+            .distinctBy { it.stbbBookId ?: it.id }
+    }
+
     val freeCourses: List<LearningCourse> by lazy {
         val subjectCourses = CurriculumCatalog.allSubjects.map { subject ->
             val steps = buildList {

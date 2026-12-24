@@ -9,4 +9,10 @@
     <files-path
         name="saved_pdfs"
         path="pdfs/" />
+    <files-path
+        name="stbb_textbooks"
+        path="stbb_textbooks/" />
+    <files-path
+        name="exports_files"
+        path="exports/" />
 </paths>

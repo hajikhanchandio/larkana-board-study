@@ -67,7 +67,7 @@ fun SplashScreen(
         launch {
             alpha.animateTo(1f, animationSpec = tween(durationMillis = 550))
         }
-        delay(1450L)
+        delay(1150L)
         onSplashFinished()
     }
 
@@ -77,9 +77,9 @@ fun SplashScreen(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                         MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
                     )
                 )
             )
@@ -92,37 +92,45 @@ fun SplashScreen(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.alpha(alpha.value)
         ) {
-            Surface(
-                shape = RoundedCornerShape(32.dp),
-                shadowElevation = 16.dp,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(124.dp)
+                    .size(144.dp)
                     .graphicsLayer {
                         scaleX = scale.value
                         scaleY = scale.value
                         rotationY = rotY.value
                         cameraDistance = 14f * density
                     }
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                    .padding(10.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_larkana_emblem),
-                    contentDescription = "Larkana Board Study Logo",
-                    contentScale = ContentScale.Crop,
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    shadowElevation = 12.dp,
                     modifier = Modifier.fillMaxSize()
-                )
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_larkana_emblem),
+                        contentDescription = "Larkana Board Study Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
                 text = "Larkana Board Study",
                 style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -131,6 +139,7 @@ fun SplashScreen(
                 Text(
                     text = "BISE Larkana • Sindh Textbook Board",
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
@@ -139,19 +148,28 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Built by a 12th Class Student — Haji Khan Chandio",
-                style = MaterialTheme.typography.labelMedium,
+                text = "Classes 9–12 • Smart Study, STBB Books & AI Tutor",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Built by a 12th Class Student — Haji Khan Chandio",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(26.dp))
 
             LinearProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
-                    .size(width = 160.dp, height = 5.dp)
+                    .size(width = 168.dp, height = 5.dp)
                     .clip(CircleShape)
             )
         }

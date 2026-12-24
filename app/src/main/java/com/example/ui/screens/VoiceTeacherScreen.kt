@@ -59,12 +59,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,25 +171,39 @@ fun VoiceTeacherScreen(
         }
     }
 
+    val currentClassLevel by rememberUpdatedState(classLevel)
+    val currentGroup by rememberUpdatedState(group)
+
     // Push-to-talk SpeechRecognizer fallback (used only if live call mode isn't active)
     val speechRecognizer = remember(context, isRecognizerAvailable) {
         if (isRecognizerAvailable) SpeechRecognizer.createSpeechRecognizer(context) else null
     }
+    var busyRetryCount by remember { mutableStateOf(0) }
 
-    DisposableEffect(speechRecognizer, classLevel, group) {
+    DisposableEffect(speechRecognizer) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
+                busyRetryCount = 0
                 voiceViewModel.setListeningState()
             }
-            override fun onBeginningOfSpeech() {}
+            override fun onBeginningOfSpeech() {
+                runCatching { tts.stop() }
+            }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onError(error: Int) {
+                if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && busyRetryCount < 1) {
+                    busyRetryCount++
+                    runCatching { speechRecognizer.cancel() }
+                    voiceViewModel.reportAudioError("Microphone was busy. Tap Mic to try again.")
+                    return
+                }
                 val msg = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that. Tap Mic and speak clearly."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required for voice."
+                    SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error. Check that no other app is using the mic."
                     SpeechRecognizer.ERROR_NETWORK,
                     SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice input requires an internet connection."
                     else -> "Voice input paused. Tap Mic to speak or type below."
@@ -198,7 +216,7 @@ fun VoiceTeacherScreen(
                 if (finalSpeech.isBlank()) {
                     voiceViewModel.reportAudioError("No speech detected. Tap Mic to speak again.")
                 } else {
-                    voiceViewModel.submitSpokenOrTypedTurn(finalSpeech, classLevel, group)
+                    voiceViewModel.submitSpokenOrTypedTurn(finalSpeech, currentClassLevel, currentGroup)
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -207,6 +225,7 @@ fun VoiceTeacherScreen(
                     ?.firstOrNull()
                     .orEmpty()
                 if (partial.isNotBlank()) {
+                    runCatching { tts.stop() }
                     voiceViewModel.updatePartialSpeech(partial)
                 }
             }
@@ -217,13 +236,16 @@ fun VoiceTeacherScreen(
         }
     }
 
+    val hostActivity = remember(context) { context.findHostActivity() }
     DisposableEffect(Unit) {
         onDispose {
-            runCatching {
-                speechRecognizer?.stopListening()
-                tts.stop()
+            if (hostActivity?.isChangingConfigurations != true) {
+                runCatching {
+                    speechRecognizer?.stopListening()
+                    tts.stop()
+                }
+                voiceViewModel.endCall()
             }
-            voiceViewModel.endCall()
         }
     }
 
@@ -245,6 +267,19 @@ fun VoiceTeacherScreen(
             speechRecognizer.startListening(intent)
         }.onFailure {
             voiceViewModel.reportAudioError("Could not start microphone. Please check permission and try again.")
+        }
+    }
+
+    LaunchedEffect(uiState.autoRestartListeningTick) {
+        if (uiState.autoRestartListeningTick > 0 &&
+            uiState.isCallActive &&
+            !uiState.isLiveVoiceMode &&
+            uiState.isHandsFreeLoopEnabled &&
+            micPermissionGranted &&
+            isRecognizerAvailable
+        ) {
+            kotlinx.coroutines.delay(220L)
+            startFallbackSpeechCapture()
         }
     }
 
@@ -440,6 +475,16 @@ fun VoiceTeacherScreen(
                             modifier = Modifier.testTag("voice_gender_${gender.code}")
                         )
                     }
+                    if (uiState.isCallActive && !uiState.isLiveVoiceMode) {
+                        item(key = "hands_free_toggle") {
+                            FilterChip(
+                                selected = uiState.isHandsFreeLoopEnabled,
+                                onClick = { voiceViewModel.toggleHandsFreeLoop() },
+                                label = { Text(if (uiState.isHandsFreeLoopEnabled) "Auto-Listen: On" else "Auto-Listen: Off") },
+                                modifier = Modifier.testTag("voice_hands_free_chip")
+                            )
+                        }
+                    }
                 }
                 if (!uiState.voiceFallbackNotice.isNullOrBlank()) {
                     Text(
@@ -493,10 +538,42 @@ fun VoiceTeacherScreen(
                             )
                         }
 
+                        Surface(
+                            color = when {
+                                uiState.isCallActive && uiState.isLiveVoiceMode ->
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                uiState.isCallActive ->
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                else ->
+                                    MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("voice_mode_status_pill")
+                        ) {
+                            val badgeText = when {
+                                uiState.status == VoiceCallStatus.CONNECTING -> "CONNECTING"
+                                uiState.status == VoiceCallStatus.PROCESSING -> "THINKING"
+                                uiState.status == VoiceCallStatus.SPEAKING -> "SPEAKING • ${uiState.activeModeLabel}"
+                                uiState.isCallActive && uiState.isMicMuted -> "MIC MUTED • ${uiState.activeModeLabel}"
+                                uiState.status == VoiceCallStatus.LISTENING -> "LISTENING • ${uiState.activeModeLabel}"
+                                uiState.status == VoiceCallStatus.ERROR -> "CONNECTION ISSUE"
+                                else -> "IDLE • ${if (voiceViewModel.supportsRealtimeVoiceCall) "Live + Fallback Ready" else "Turn-Based Voice Ready"}"
+                            }
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+
                         Text(
                             text = when {
                                 uiState.isCallActive && uiState.isLiveVoiceMode && uiState.isMicMuted ->
                                     "Microphone muted • Tap Unmute Mic"
+                                uiState.isCallActive && !uiState.isLiveVoiceMode && uiState.status == VoiceCallStatus.SPEAKING ->
+                                    "Teacher speaking • Tap Stop to interrupt"
                                 else -> uiState.status.label
                             },
                             style = MaterialTheme.typography.titleMedium,
@@ -608,33 +685,55 @@ fun VoiceTeacherScreen(
                                     Text("End Call", color = Color.White)
                                 }
                             } else {
-                                // Turn-based SpeechRecognizer fallback controls
+                                // Turn-based SpeechRecognizer fallback controls (with instant Interrupt while speaking)
                                 val isListening = uiState.status == VoiceCallStatus.LISTENING
-                                Button(
-                                    onClick = {
-                                        if (isListening) {
-                                            runCatching { speechRecognizer?.stopListening() }
-                                        } else if (micPermissionGranted) {
-                                            startFallbackSpeechCapture()
-                                        } else {
-                                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        }
-                                    },
-                                    enabled = uiState.status != VoiceCallStatus.PROCESSING,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isListening) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-                                    ),
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .height(50.dp)
-                                        .testTag("voice_mic_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                        contentDescription = if (isListening) "Stop listening" else "Speak now"
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(if (isListening) "Finish Speaking" else "Tap to Speak")
+                                val isSpeaking = uiState.status == VoiceCallStatus.SPEAKING
+                                if (isSpeaking) {
+                                    Button(
+                                        onClick = {
+                                            runCatching { tts.stop() }
+                                            voiceViewModel.interruptAiTeacher()
+                                            if (micPermissionGranted && isRecognizerAvailable) {
+                                                startFallbackSpeechCapture()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier
+                                            .height(50.dp)
+                                            .testTag("voice_interrupt_button")
+                                    ) {
+                                        Icon(Icons.Filled.Stop, contentDescription = "Stop speaking and interrupt")
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Interrupt")
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            if (isListening) {
+                                                runCatching { speechRecognizer?.stopListening() }
+                                            } else if (micPermissionGranted) {
+                                                startFallbackSpeechCapture()
+                                            } else {
+                                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                            }
+                                        },
+                                        enabled = uiState.status != VoiceCallStatus.PROCESSING,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isListening) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                                        ),
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier
+                                            .height(50.dp)
+                                            .testTag("voice_mic_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                            contentDescription = if (isListening) "Stop listening" else "Speak now"
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(if (isListening) "Finish Speaking" else "Tap to Speak")
+                                    }
                                 }
                                 Button(
                                     onClick = {
@@ -748,6 +847,10 @@ fun VoiceTeacherScreen(
                         onClick = {
                             val msg = typedFallback.trim()
                             if (msg.isNotEmpty() && uiState.status != VoiceCallStatus.CONNECTING) {
+                                runCatching {
+                                    speechRecognizer?.cancel()
+                                    tts.stop()
+                                }
                                 typedFallback = ""
                                 voiceViewModel.submitSpokenOrTypedTurn(msg, classLevel, group)
                             }
@@ -770,3 +873,10 @@ fun VoiceTeacherScreen(
         }
     }
 }
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
+

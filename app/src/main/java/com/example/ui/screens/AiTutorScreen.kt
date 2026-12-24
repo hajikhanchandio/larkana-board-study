@@ -1423,7 +1423,11 @@ fun AiPersonalTutorScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             if (uiState.isStreaming) {
                                 IconButton(
-                                    onClick = { tutorViewModel.stopGeneration() },
+                                    onClick = {
+                                        runCatching { tts.stop() }
+                                        speakingMessageId = null
+                                        tutorViewModel.stopGeneration()
+                                    },
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
@@ -1443,6 +1447,8 @@ fun AiPersonalTutorScreen(
                                         val bmp = pendingImageBitmap
                                         val imgPath = pendingImagePath
                                         if ((text.isNotEmpty() || bmp != null) && !uiState.isStreaming) {
+                                            runCatching { tts.stop() }
+                                            speakingMessageId = null
                                             inputText = ""
                                             pendingImageBitmap = null
                                             pendingImagePath = null

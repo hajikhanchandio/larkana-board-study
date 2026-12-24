@@ -35,6 +35,8 @@ data class VoiceTeacherUiState(
     val status: VoiceCallStatus = VoiceCallStatus.IDLE,
     val isMicMuted: Boolean = false,
     val isSpeakerMuted: Boolean = false,
+    val isHandsFreeLoopEnabled: Boolean = true,
+    val autoRestartListeningTick: Int = 0,
     val micAmplitude: Float = 0f,
     val preferredLanguage: PreferredLanguage = PreferredLanguage.ENGLISH,
     val selectedVoiceGender: VoiceGender = VoiceGender.FEMALE,
@@ -44,7 +46,14 @@ data class VoiceTeacherUiState(
     val turns: List<TutorChatMessage> = emptyList(),
     val pendingSpokenReply: String? = null,
     val errorMessage: String? = null
-)
+) {
+    val activeModeLabel: String
+        get() = when {
+            isCallActive && isLiveVoiceMode -> "Live Audio Call"
+            isCallActive -> "Turn-Based Voice (Streaming Fallback)"
+            else -> "Ready"
+        }
+}
 
 class VoiceTeacherViewModel(
     private val geminiRepo: GeminiTutorRepository = GeminiTutorRepository(),
@@ -88,21 +97,27 @@ class VoiceTeacherViewModel(
         get() = liveVoiceEngine != null
 
     fun setLanguage(language: PreferredLanguage) {
-        val wasLive = _uiState.value.isCallActive && _uiState.value.isLiveVoiceMode
-        val changed = _uiState.value.preferredLanguage != language
+        val state = _uiState.value
+        if (state.preferredLanguage == language) return
+        val wasLive = state.isCallActive && state.isLiveVoiceMode
         _uiState.update { it.copy(preferredLanguage = language, voiceFallbackNotice = null) }
-        if (wasLive && changed) {
+        if (wasLive) {
             startLiveCall(activeClassLevel, activeAcademicGroup)
         }
     }
 
     fun setVoiceGender(gender: VoiceGender) {
-        val wasLive = _uiState.value.isCallActive && _uiState.value.isLiveVoiceMode
-        val changed = _uiState.value.selectedVoiceGender != gender
+        val state = _uiState.value
+        if (state.selectedVoiceGender == gender) return
+        val wasLive = state.isCallActive && state.isLiveVoiceMode
         _uiState.update { it.copy(selectedVoiceGender = gender, voiceFallbackNotice = null) }
-        if (wasLive && changed) {
+        if (wasLive) {
             startLiveCall(activeClassLevel, activeAcademicGroup)
         }
+    }
+
+    fun toggleHandsFreeLoop() {
+        _uiState.update { it.copy(isHandsFreeLoopEnabled = !it.isHandsFreeLoopEnabled) }
     }
 
     fun setVoiceFallbackNotice(notice: String?) {
@@ -404,8 +419,13 @@ class VoiceTeacherViewModel(
             liveVoiceEngine?.interruptAiPlayback()
         } else {
             activeReplyJob?.cancel()
-            _uiState.update {
-                it.copy(
+            activeReplyJob = null
+            _uiState.update { state ->
+                val finalized = state.turns.map { msg ->
+                    if (msg.isStreaming) msg.copy(isStreaming = false, text = msg.text.trim()) else msg
+                }.filterNot { !it.isUser && it.text.isBlank() }
+                state.copy(
+                    turns = finalized,
                     status = VoiceCallStatus.LISTENING,
                     pendingSpokenReply = null
                 )
@@ -457,11 +477,14 @@ class VoiceTeacherViewModel(
 
         val priorHistory = _uiState.value.turns
         val userTurn = TutorChatMessage(isUser = true, text = cleaned)
+        val aiTurnId = UUID.randomUUID().toString()
+        val placeholderAiTurn = TutorChatMessage(id = aiTurnId, isUser = false, text = "", isStreaming = true)
         _uiState.update {
             it.copy(
                 isCallActive = true,
-                turns = it.turns + userTurn,
+                turns = it.turns + userTurn + placeholderAiTurn,
                 partialTranscript = "",
+                pendingSpokenReply = null,
                 status = VoiceCallStatus.PROCESSING,
                 errorMessage = null
             )
@@ -469,35 +492,74 @@ class VoiceTeacherViewModel(
 
         activeReplyJob?.cancel()
         activeReplyJob = viewModelScope.launch {
-            val result = geminiRepo.generateVoiceTeacherReply(
-                priorHistory = priorHistory,
-                userSpeechText = cleaned,
-                classLevel = classLevel,
-                academicGroup = academicGroup,
-                preferredLanguage = _uiState.value.preferredLanguage
-            )
-            result.fold(
-                onSuccess = { reply ->
-                    val aiTurn = TutorChatMessage(isUser = false, text = reply)
-                    _uiState.update { state ->
-                        val nextStatus = if (state.isSpeakerMuted) VoiceCallStatus.IDLE else VoiceCallStatus.SPEAKING
-                        state.copy(
-                            turns = state.turns + aiTurn,
-                            status = nextStatus,
-                            pendingSpokenReply = if (state.isSpeakerMuted) null else reply,
-                            errorMessage = null
-                        )
+            val streamedBuffer = StringBuilder()
+            try {
+                val streamError = runCatching {
+                    geminiRepo.streamVoiceTeacherReply(
+                        priorHistory = priorHistory,
+                        userSpeechText = cleaned,
+                        classLevel = classLevel,
+                        academicGroup = academicGroup,
+                        preferredLanguage = _uiState.value.preferredLanguage
+                    ).collect { delta ->
+                        streamedBuffer.append(delta)
+                        val snapshot = streamedBuffer.toString()
+                        _uiState.update { state ->
+                            val updatedTurns = state.turns.map { msg ->
+                                if (msg.id == aiTurnId) msg.copy(text = snapshot, isStreaming = true) else msg
+                            }
+                            state.copy(turns = updatedTurns)
+                        }
                     }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            status = VoiceCallStatus.ERROR,
-                            errorMessage = sanitizeErrorForStudent(error, "Voice AI request failed. Please try again.")
-                        )
-                    }
+                }.exceptionOrNull()
+                if (streamError is CancellationException) throw streamError
+
+                var finalReply = streamedBuffer.toString().replace(Regex("[*#`_]"), "").trim()
+                if (finalReply.isBlank()) {
+                    val unaryFallback = geminiRepo.generateVoiceTeacherReply(
+                        priorHistory = priorHistory,
+                        userSpeechText = cleaned,
+                        classLevel = classLevel,
+                        academicGroup = academicGroup,
+                        preferredLanguage = _uiState.value.preferredLanguage
+                    )
+                    finalReply = unaryFallback.getOrElse { err ->
+                        throw streamError ?: err
+                    }.replace(Regex("[*#`_]"), "").trim()
                 }
-            )
+                if (finalReply.isBlank()) {
+                    throw streamError ?: IllegalStateException("AI Teacher returned an empty response. Please try again.")
+                }
+                _uiState.update { state ->
+                    val updatedTurns = state.turns.map { msg ->
+                        if (msg.id == aiTurnId) msg.copy(text = finalReply, isStreaming = false) else msg
+                    }
+                    val nextStatus = when {
+                        !state.isCallActive -> VoiceCallStatus.IDLE
+                        state.isSpeakerMuted -> VoiceCallStatus.LISTENING
+                        else -> VoiceCallStatus.SPEAKING
+                    }
+                    state.copy(
+                        turns = updatedTurns,
+                        status = nextStatus,
+                        pendingSpokenReply = if (state.isSpeakerMuted || !state.isCallActive) null else finalReply,
+                        errorMessage = null
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                _uiState.update { state ->
+                    val cleanedTurns = state.turns.filterNot { it.id == aiTurnId && it.text.isBlank() }
+                        .map { if (it.id == aiTurnId) it.copy(isStreaming = false) else it }
+                    state.copy(
+                        turns = cleanedTurns,
+                        status = VoiceCallStatus.ERROR,
+                        pendingSpokenReply = null,
+                        errorMessage = sanitizeErrorForStudent(error, "Voice AI request failed. Please try again.")
+                    )
+                }
+            }
         }
     }
 
@@ -507,7 +569,18 @@ class VoiceTeacherViewModel(
 
     fun onTtsFinished() {
         _uiState.update { state ->
-            itCopyIdleOrListening(state)
+            val shouldAutoListen = state.isCallActive &&
+                !state.isLiveVoiceMode &&
+                state.isHandsFreeLoopEnabled &&
+                !state.isMicMuted &&
+                state.speechRecognitionAvailable
+            itCopyIdleOrListening(state).copy(
+                autoRestartListeningTick = if (shouldAutoListen) {
+                    state.autoRestartListeningTick + 1
+                } else {
+                    state.autoRestartListeningTick
+                }
+            )
         }
     }
 

@@ -1,23 +1,25 @@
 package com.example.data.textbook
 
 import android.content.Context
+import android.net.Uri
 import com.example.data.curriculum.StbbOfficialCatalog
+import com.example.data.export.DocumentExportHelper
 import com.example.data.model.ClassLevel
 import com.example.data.model.TextbookMedium
 import com.example.data.model.TextbookResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.CookieHandler
-import java.net.CookieManager
-import java.net.CookiePolicy
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
 data class StbbDownloadResult(
     val absolutePath: String,
-    val bytesWritten: Long
+    val bytesWritten: Long,
+    val publicDownloadsUri: Uri? = null,
+    val savedLocationLabel: String = "App Offline Storage",
+    val savedToPublicDownloads: Boolean = false
 )
 
 data class StbbLiveSyncResult(
@@ -107,12 +109,7 @@ object StbbPortalRepository {
 
             val rawMedium = parts.getOrNull(0).orEmpty()
             val rawTitle = parts.getOrNull(1).orEmpty().ifBlank { existing?.title ?: "STBB Textbook #$bookId" }
-            val medium = when {
-                rawMedium.contains("Urdu", ignoreCase = true) -> TextbookMedium.URDU
-                rawMedium.contains("Sindhi", ignoreCase = true) -> TextbookMedium.SINDHI
-                rawMedium.contains("English", ignoreCase = true) -> TextbookMedium.ENGLISH
-                else -> existing?.medium ?: TextbookMedium.ENGLISH
-            }
+            val medium = inferMedium(rawMedium, rawTitle, existing?.medium)
             val coverUrl = IMG_SRC_REGEX.find(inner)?.groupValues?.getOrNull(1)
                 ?.takeIf { it.startsWith(OFFICIAL_ORIGIN) }
                 ?: existing?.coverUrl
@@ -153,6 +150,33 @@ object StbbPortalRepository {
             }
         }
         return results
+    }
+
+    internal fun inferMedium(
+        rawMedium: String,
+        title: String,
+        existingMedium: TextbookMedium? = null
+    ): TextbookMedium {
+        val m = rawMedium.lowercase(Locale.US)
+        if ("urdu" in m) return TextbookMedium.URDU
+        if ("sindhi" in m) return TextbookMedium.SINDHI
+        if ("english" in m) return TextbookMedium.ENGLISH
+
+        val t = title.lowercase(Locale.US)
+        val hasSindhiSpecificChars = title.any { ch ->
+            ch in "ٻڀٺٿٽڄڃڇڌڊڍڙڪڳڱڻ"
+        }
+        if (hasSindhiSpecificChars) return TextbookMedium.SINDHI
+
+        return when {
+            "riazi urdu" in t || "mutala" in t || "asan urdu" in t ||
+                "urdu lazmi" in t || "gulzar-e-urdu" in t ||
+                "asaan sindhi" in t || "asan sindhi" in t -> TextbookMedium.URDU
+            "sindhi lazmi" in t || "mazhabi taleemat" in t || "salees urdu" in t -> TextbookMedium.SINDHI
+            existingMedium != null -> existingMedium
+            title.any { it in '\u0600'..'\u06FF' } -> TextbookMedium.URDU
+            else -> TextbookMedium.ENGLISH
+        }
     }
 
     internal fun inferSubjectName(title: String): String {
@@ -242,9 +266,7 @@ object StbbPortalRepository {
         }
 
         runCatching {
-            val cookieManager = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
-            val prevHandler = CookieHandler.getDefault()
-            // Build per-connection Cookie header manually so we never mutate global CookieHandler
+            // Forward per-connection Set-Cookie headers manually so global CookieHandler is never mutated.
             val pageConn = (URL(bookPageUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = CONNECT_TIMEOUT_MS
@@ -266,10 +288,6 @@ object StbbPortalRepository {
                     .filter { it.isNotBlank() }
                     .joinToString("; ")
                 bookHtml = pageConn.inputStream.bufferedReader().use { it.readText() }
-                // Touch unused cookieManager reference check kept clean via manual header forwarding
-                cookieManager.cookieStore.removeAll()
-                @Suppress("UNUSED_EXPRESSION")
-                prevHandler
             } finally {
                 pageConn.disconnect()
             }
@@ -353,8 +371,26 @@ object StbbPortalRepository {
                     partFile.copyTo(finalFile, overwrite = true)
                     partFile.delete()
                 }
+                val displayName = DocumentExportHelper.buildTextbookPdfFileName(
+                    title = book.title,
+                    classLabel = book.classLevel.title,
+                    mediumLabel = book.medium.label,
+                    stbbBookId = book.stbbBookId
+                )
+                val publicSave = DocumentExportHelper.savePdfToPublicDownloads(
+                    context = context,
+                    sourceFile = finalFile,
+                    displayName = displayName
+                ).getOrNull()
+
                 onProgress(1f, downloaded, if (totalBytes > 0L) totalBytes else downloaded)
-                StbbDownloadResult(finalFile.absolutePath, downloaded)
+                StbbDownloadResult(
+                    absolutePath = finalFile.absolutePath,
+                    bytesWritten = downloaded,
+                    publicDownloadsUri = publicSave?.uri,
+                    savedLocationLabel = publicSave?.savedLocationLabel ?: "App Offline Storage",
+                    savedToPublicDownloads = publicSave?.isPublicDownloads == true
+                )
             } finally {
                 pdfConn.disconnect()
             }

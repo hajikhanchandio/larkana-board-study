@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 
 sealed interface LiveVoiceEvent {
@@ -116,7 +120,9 @@ class FirebaseLiveVoiceEngine(
     @Volatile
     private var currentOutputSampleRate = DEFAULT_OUTPUT_SAMPLE_RATE
 
-    private var playbackChannel: Channel<ByteArray>? = null
+    private data class PcmChunk(val epoch: Long, val bytes: ByteArray)
+
+    private var playbackChannel: Channel<PcmChunk>? = null
     private var recordJob: Job? = null
     private var receiveJob: Job? = null
     private var playbackJob: Job? = null
@@ -125,6 +131,11 @@ class FirebaseLiveVoiceEngine(
     private var previousSpeakerphoneOn: Boolean? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private val audioTrackLock = Any()
+    private val playbackEpoch = AtomicLong(0L)
+    private val isAiSpeaking = AtomicBoolean(false)
+    @Volatile
+    private var hasHardwareAec: Boolean = false
+    private val lastAiAudioTimestampMs = AtomicLong(0L)
 
     @SuppressLint("MissingPermission")
     override suspend fun startSession(
@@ -199,10 +210,12 @@ class FirebaseLiveVoiceEngine(
                 )
             }
 
+            hasHardwareAec = false
             if (AcousticEchoCanceler.isAvailable()) {
                 runCatching {
                     aec = AcousticEchoCanceler.create(recorder.audioSessionId)?.apply {
                         enabled = true
+                        hasHardwareAec = this.enabled
                     }
                 }
             }
@@ -226,16 +239,19 @@ class FirebaseLiveVoiceEngine(
             }
 
             currentOutputSampleRate = DEFAULT_OUTPUT_SAMPLE_RATE
+            playbackEpoch.set(0L)
+            isAiSpeaking.set(false)
+            lastAiAudioTimestampMs.set(0L)
             audioRecord = recorder
             audioTrack = track
             activeSession = session
 
-            val pcmOutChannel = Channel<ByteArray>(Channel.UNLIMITED)
+            val pcmOutChannel = Channel<PcmChunk>(Channel.UNLIMITED)
             playbackChannel = pcmOutChannel
 
             startPlaybackLoop(track, pcmOutChannel)
             startReceiveLoop(session, pcmOutChannel)
-            startRecordLoop(session, recorder)
+            startRecordLoop(session, recorder, pcmOutChannel)
 
             _events.tryEmit(LiveVoiceEvent.Connected)
 
@@ -295,14 +311,39 @@ class FirebaseLiveVoiceEngine(
             .build()
     }
 
-    private fun startPlaybackLoop(track: AudioTrack, channel: Channel<ByteArray>) {
+    private fun startPlaybackLoop(track: AudioTrack, channel: Channel<PcmChunk>) {
         playbackJob = engineScope.launch {
             try {
-                track.play()
-                for (pcmChunk in channel) {
+                synchronized(audioTrackLock) {
+                    if (track.state == AudioTrack.STATE_INITIALIZED) {
+                        track.play()
+                    }
+                }
+                for (chunk in channel) {
                     if (!isActive) break
-                    if (!speakerMuted && pcmChunk.isNotEmpty()) {
-                        audioTrack?.write(pcmChunk, 0, pcmChunk.size)
+                    if (speakerMuted || chunk.bytes.isEmpty()) continue
+                    if (chunk.epoch != playbackEpoch.get()) continue
+
+                    var offset = 0
+                    val data = chunk.bytes
+                    while (offset < data.size && isActive && !speakerMuted && chunk.epoch == playbackEpoch.get()) {
+                        val sliceSize = minOf(data.size - offset, 1920)
+                        val written = synchronized(audioTrackLock) {
+                            val activeTrack = audioTrack
+                            if (activeTrack == null || activeTrack.state != AudioTrack.STATE_INITIALIZED) {
+                                -1
+                            } else {
+                                activeTrack.write(data, offset, sliceSize, AudioTrack.WRITE_NON_BLOCKING)
+                            }
+                        }
+                        if (written < 0) {
+                            break
+                        } else if (written == 0) {
+                            delay(8L)
+                        } else {
+                            offset += written
+                            lastAiAudioTimestampMs.set(System.currentTimeMillis())
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -313,16 +354,37 @@ class FirebaseLiveVoiceEngine(
         }
     }
 
-    private fun startRecordLoop(session: LiveSession, recorder: AudioRecord) {
+    private fun startRecordLoop(
+        session: LiveSession,
+        recorder: AudioRecord,
+        pcmChannel: Channel<PcmChunk>
+    ) {
         recordJob = engineScope.launch {
             val frame = ByteArray(INPUT_FRAME_BYTES)
+            var consecutiveBargeInFrames = 0
+            var consecutiveReadErrors = 0
             try {
                 recorder.startRecording()
                 while (isActive && !session.isClosed()) {
                     val bytesRead = recorder.read(frame, 0, frame.size)
                     if (bytesRead > 0) {
+                        consecutiveReadErrors = 0
                         val level = computeNormalizedRms(frame, bytesRead)
                         _micAmplitude.value = if (micMuted) 0f else level
+
+                        // Hardware-AEC-safe immediate local barge-in when user clearly interrupts AI speech
+                        if (!micMuted && hasHardwareAec && isAiSpeaking.get() && level >= BARGE_IN_RMS_THRESHOLD) {
+                            consecutiveBargeInFrames++
+                            if (consecutiveBargeInFrames >= BARGE_IN_FRAME_COUNT) {
+                                consecutiveBargeInFrames = 0
+                                isAiSpeaking.set(false)
+                                flushAudioTrackImmediately(pcmChannel)
+                                _events.tryEmit(LiveVoiceEvent.Interrupted)
+                            }
+                        } else {
+                            consecutiveBargeInFrames = 0
+                        }
+
                         if (!micMuted) {
                             val payload = if (bytesRead == frame.size) {
                                 frame.copyOf()
@@ -334,8 +396,24 @@ class FirebaseLiveVoiceEngine(
                             )
                         }
                     } else if (bytesRead < 0) {
+                        consecutiveReadErrors++
                         Log.w(TAG, "AudioRecord.read returned error code $bytesRead")
-                        break
+                        val isFatal = bytesRead == AudioRecord.ERROR_DEAD_OBJECT ||
+                            bytesRead == AudioRecord.ERROR_INVALID_OPERATION ||
+                            bytesRead == AudioRecord.ERROR_BAD_VALUE ||
+                            consecutiveReadErrors >= 5
+                        if (isFatal) {
+                            if (activeSession === session) {
+                                _events.tryEmit(
+                                    LiveVoiceEvent.Error(
+                                        message = "Microphone stream stopped unexpectedly. Try reconnecting or use turn-based voice.",
+                                        fallbackToStandardMode = true
+                                    )
+                                )
+                            }
+                            break
+                        }
+                        delay(20L)
                     }
                 }
             } catch (e: CancellationException) {
@@ -356,7 +434,7 @@ class FirebaseLiveVoiceEngine(
         }
     }
 
-    private fun startReceiveLoop(session: LiveSession, pcmChannel: Channel<ByteArray>) {
+    private fun startReceiveLoop(session: LiveSession, pcmChannel: Channel<PcmChunk>) {
         receiveJob = engineScope.launch {
             try {
                 session.receive().collect { message ->
@@ -369,10 +447,12 @@ class FirebaseLiveVoiceEngine(
                             }
 
                             if (message.interrupted) {
+                                isAiSpeaking.set(false)
                                 flushAudioTrackImmediately(pcmChannel)
                                 _events.tryEmit(LiveVoiceEvent.Interrupted)
                             }
 
+                            val currentEpoch = playbackEpoch.get()
                             val parts = message.content?.parts.orEmpty()
                             for (part in parts) {
                                 if (part is InlineDataPart &&
@@ -381,23 +461,27 @@ class FirebaseLiveVoiceEngine(
                                 ) {
                                     maybeUpdateOutputSampleRate(part.mimeType, pcmChannel)
                                     if (!speakerMuted) {
+                                        isAiSpeaking.set(true)
                                         _events.tryEmit(LiveVoiceEvent.AiAudioActivity)
-                                        pcmChannel.trySend(part.inlineData)
+                                        pcmChannel.trySend(PcmChunk(currentEpoch, part.inlineData))
                                     }
                                 }
                             }
 
                             val outputTranscript = message.outputTranscription?.text.orEmpty()
                             if (outputTranscript.isNotBlank()) {
+                                if (!speakerMuted) isAiSpeaking.set(true)
                                 _events.tryEmit(LiveVoiceEvent.AiSpeechDelta(outputTranscript))
                             }
 
                             if (message.turnComplete) {
+                                isAiSpeaking.set(false)
                                 _events.tryEmit(LiveVoiceEvent.TurnComplete)
                             }
                         }
 
                         is LiveServerGoAway -> {
+                            isAiSpeaking.set(false)
                             _events.tryEmit(
                                 LiveVoiceEvent.Disconnected("Voice call ended by server. Tap Start Voice Call to continue.")
                             )
@@ -405,6 +489,7 @@ class FirebaseLiveVoiceEngine(
                     }
                 }
                 if (isActive && activeSession === session) {
+                    isAiSpeaking.set(false)
                     _events.tryEmit(LiveVoiceEvent.Disconnected(null))
                 }
             } catch (e: CancellationException) {
@@ -412,6 +497,7 @@ class FirebaseLiveVoiceEngine(
             } catch (t: Throwable) {
                 Log.e(TAG, "Live voice receive failed", t)
                 if (activeSession === session) {
+                    isAiSpeaking.set(false)
                     _events.tryEmit(
                         LiveVoiceEvent.Error(
                             message = sanitizeErrorForStudent(t, "Voice connection lost. Tap Start Voice Call to reconnect."),
@@ -423,7 +509,7 @@ class FirebaseLiveVoiceEngine(
         }
     }
 
-    private fun maybeUpdateOutputSampleRate(mimeType: String, pcmChannel: Channel<ByteArray>) {
+    private fun maybeUpdateOutputSampleRate(mimeType: String, pcmChannel: Channel<PcmChunk>) {
         val rate = SAMPLE_RATE_REGEX.find(mimeType)?.groupValues?.getOrNull(1)?.toIntOrNull()
         if (rate != null && rate in 8000..48000 && rate != currentOutputSampleRate) {
             synchronized(audioTrackLock) {
@@ -447,18 +533,22 @@ class FirebaseLiveVoiceEngine(
         }
     }
 
-    private fun flushAudioTrackImmediately(pcmChannel: Channel<ByteArray>?) {
+    private fun flushAudioTrackImmediately(pcmChannel: Channel<PcmChunk>?) {
+        playbackEpoch.incrementAndGet()
+        isAiSpeaking.set(false)
         if (pcmChannel != null) {
             while (pcmChannel.tryReceive().isSuccess) {
                 // drain queued PCM audio chunks immediately
             }
         }
-        runCatching {
-            audioTrack?.let { track ->
-                if (track.state == AudioTrack.STATE_INITIALIZED) {
-                    track.pause()
-                    track.flush()
-                    track.play()
+        synchronized(audioTrackLock) {
+            runCatching {
+                audioTrack?.let { track ->
+                    if (track.state == AudioTrack.STATE_INITIALIZED) {
+                        track.pause()
+                        track.flush()
+                        track.play()
+                    }
                 }
             }
         }
@@ -504,6 +594,10 @@ class FirebaseLiveVoiceEngine(
     }
 
     private suspend fun cleanupInternal() {
+        playbackEpoch.incrementAndGet()
+        isAiSpeaking.set(false)
+        hasHardwareAec = false
+
         recordJob?.cancel()
         receiveJob?.cancel()
         playbackJob?.cancel()
@@ -514,12 +608,7 @@ class FirebaseLiveVoiceEngine(
         runCatching { playbackChannel?.close() }
         playbackChannel = null
 
-        val sessionToClose = activeSession
-        activeSession = null
-        if (sessionToClose != null) {
-            runCatching { sessionToClose.close() }
-        }
-
+        // Stop & release local audio hardware first so teardown stays instant even if WebSocket stalls.
         runCatching { aec?.release() }
         runCatching { noiseSuppressor?.release() }
         aec = null
@@ -535,16 +624,27 @@ class FirebaseLiveVoiceEngine(
         }
         audioRecord = null
 
-        runCatching {
-            audioTrack?.let { track ->
-                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                    track.pause()
-                    track.flush()
+        synchronized(audioTrackLock) {
+            runCatching {
+                audioTrack?.let { track ->
+                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        track.pause()
+                        track.flush()
+                    }
+                    track.release()
                 }
-                track.release()
+            }
+            audioTrack = null
+        }
+
+        val sessionToClose = activeSession
+        activeSession = null
+        if (sessionToClose != null) {
+            withTimeoutOrNull(2_000L) {
+                runCatching { sessionToClose.close() }
             }
         }
-        audioTrack = null
+
         _micAmplitude.value = 0f
         restoreCallAudioRouting()
     }
@@ -616,6 +716,8 @@ class FirebaseLiveVoiceEngine(
         private const val INPUT_SAMPLE_RATE = 16_000
         private const val DEFAULT_OUTPUT_SAMPLE_RATE = 24_000
         private const val INPUT_FRAME_BYTES = 1280 // 40ms of 16kHz 16-bit mono PCM
+        private const val BARGE_IN_RMS_THRESHOLD = 0.24f
+        private const val BARGE_IN_FRAME_COUNT = 3 // ~120ms of sustained user speech
         private val SAMPLE_RATE_REGEX = Regex("rate=(\\d+)")
 
         private fun computeNormalizedRms(pcm: ByteArray, length: Int): Float {
